@@ -111,9 +111,10 @@ export function findDetailForStaff(prisma: PrismaClient, id: number, schoolId: n
     where: { id, offering: offeringScopeFor(schoolId, userId, role) },
     select: {
       id: true, title: true, category: true, rubric: true, offeringId: true,
+      requireText: true, requireAudio: true, requireVideo: true, requireHandwriting: true,
       _count: { select: { sentences: true } },
       offering: { include: { course: true, class: { select: { id: true, name: true } } } },
-      phases: { orderBy: { order: 'asc' }, select: { id: true, order: true, title: true, graded: true, requireVideo: true, requireAudio: true, requireChoice: true, choicesJson: true, correctChoice: true, multiChoice: true, correctChoices: true, requireFreeText: true, rubric: true, rubricPoints: true, defaultPerceptionModel: true, defaultJudgeModel: true, _count: { select: { sentences: true } } } },
+      phases: { orderBy: { order: 'asc' }, select: { id: true, order: true, title: true, graded: true, requireText: true, requireVideo: true, requireAudio: true, requireHandwriting: true, requireChoice: true, choicesJson: true, correctChoice: true, multiChoice: true, correctChoices: true, requireFreeText: true, fillBlank: true, rubric: true, rubricPoints: true, defaultPerceptionModel: true, defaultJudgeModel: true, _count: { select: { sentences: true } } } },
       submissions: {
         orderBy: [{ studentId: 'asc' }, { attempt: 'desc' }],
         select: {

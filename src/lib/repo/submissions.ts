@@ -491,13 +491,13 @@ export function acceptAiForPhaseRows(prisma: PrismaClient, phaseIds: number[], n
 export function listForAssignmentStudents(prisma: PrismaClient, assignmentId: number, studentIds: number[]) {
   return prisma.submission.findMany({
     where: { assignmentId, studentId: { in: studentIds }, status: { not: 'DRAFT' } },
-    include: { phase: { select: { order: true, title: true, graded: true, weight: true } } },
+    include: { phase: { select: { order: true, title: true, graded: true, weight: true, rubricPoints: true } } },
     orderBy: [{ studentId: 'asc' }, { phaseId: 'asc' }, { attempt: 'desc' }],
   })
 }
 
 // Analytics row: the LATEST non-DRAFT attempt per (student, assignment, phase), with its
-// phase.graded/weight. Shape mirrors domain analytics' RawPhaseRow.
+// phase.graded/weight/rubricPoints. Shape mirrors domain analytics' RawPhaseRow.
 export interface OfferingPhaseRow {
   studentId: number
   assignmentId: number
@@ -506,7 +506,7 @@ export interface OfferingPhaseRow {
   finalScore: number | null
   needsReview: boolean
   aiResult: string | null
-  phase: { graded: boolean; weight: number } | null
+  phase: { graded: boolean; weight: number; rubricPoints: string | null } | null
 }
 
 // The latest non-DRAFT attempt per (student, assignment, PHASE) in an offering — analytics
@@ -520,10 +520,10 @@ export async function listForOfferingLatestFirst(prisma: PrismaClient, offeringI
   const rows = await prisma.$queryRaw<Array<{
     studentId: number; assignmentId: number; phaseId: number | null; status: string
     finalScore: number | null; needsReview: number | boolean; aiResult: string | null
-    phaseGraded: number | boolean | null; phaseWeight: number | null
+    phaseGraded: number | boolean | null; phaseWeight: number | null; phaseRubricPoints: string | null
   }>>(Prisma.sql`
     SELECT s."studentId", s."assignmentId", s."phaseId", s."status", s."finalScore", s."needsReview", s."aiResult",
-           p."graded" AS "phaseGraded", p."weight" AS "phaseWeight"
+           p."graded" AS "phaseGraded", p."weight" AS "phaseWeight", p."rubricPoints" AS "phaseRubricPoints"
     FROM (
       SELECT "studentId", "assignmentId", "phaseId", "status", "finalScore", "needsReview", "aiResult",
              ROW_NUMBER() OVER (PARTITION BY "studentId", "assignmentId", "phaseId" ORDER BY "attempt" DESC) AS rn
@@ -543,7 +543,7 @@ export async function listForOfferingLatestFirst(prisma: PrismaClient, offeringI
     finalScore: r.finalScore,
     needsReview: Boolean(r.needsReview),
     aiResult: r.aiResult,
-    phase: r.phaseId != null ? { graded: Boolean(r.phaseGraded), weight: r.phaseWeight ?? 1 } : null,
+    phase: r.phaseId != null ? { graded: Boolean(r.phaseGraded), weight: r.phaseWeight ?? 1, rubricPoints: r.phaseRubricPoints ?? null } : null,
   }))
 }
 
@@ -586,7 +586,7 @@ export function listScorePairsForSchool(prisma: PrismaClient, schoolId: number |
 export function listForOfferingGradebook(prisma: PrismaClient, offeringId: number, schoolId: number | null | undefined, userId: number, role: Role) {
   return prisma.submission.findMany({
     where: { offeringId, status: { not: 'DRAFT' }, ...staffSub(schoolId, userId, role) },
-    select: { studentId: true, assignmentId: true, phaseId: true, status: true, finalScore: true, needsReview: true, phase: { select: { graded: true, weight: true } } },
+    select: { studentId: true, assignmentId: true, phaseId: true, status: true, finalScore: true, needsReview: true, phase: { select: { graded: true, weight: true, rubricPoints: true } } },
     orderBy: [{ studentId: 'asc' }, { assignmentId: 'asc' }, { phaseId: 'asc' }, { attempt: 'desc' }],
   })
 }
@@ -639,7 +639,7 @@ export function countNewlyGraded(prisma: PrismaClient, studentId: number, since:
 export function listForStudentLatestFirst(prisma: PrismaClient, studentId: number) {
   return prisma.submission.findMany({
     where: { studentId, status: { not: 'DRAFT' } },
-    select: { studentId: true, assignmentId: true, phaseId: true, status: true, finalScore: true, needsReview: true, aiResult: true, phase: { select: { graded: true, weight: true } }, assignment: { select: { title: true } } },
+    select: { studentId: true, assignmentId: true, phaseId: true, status: true, finalScore: true, needsReview: true, aiResult: true, phase: { select: { graded: true, weight: true, rubricPoints: true } }, assignment: { select: { title: true } } },
     orderBy: [{ assignmentId: 'asc' }, { phaseId: 'asc' }, { attempt: 'desc' }],
   })
 }
@@ -649,7 +649,7 @@ export function listForStudentLatestFirst(prisma: PrismaClient, studentId: numbe
 export function listForStudentInOfferingLatestFirst(prisma: PrismaClient, offeringId: number, studentId: number, schoolId: number | null | undefined, userId: number, role: Role) {
   return prisma.submission.findMany({
     where: { studentId, status: { not: 'DRAFT' }, offeringId, ...staffSub(schoolId, userId, role) },
-    select: { studentId: true, assignmentId: true, phaseId: true, status: true, finalScore: true, needsReview: true, aiResult: true, phase: { select: { graded: true, weight: true } }, assignment: { select: { title: true } } },
+    select: { studentId: true, assignmentId: true, phaseId: true, status: true, finalScore: true, needsReview: true, aiResult: true, phase: { select: { graded: true, weight: true, rubricPoints: true } }, assignment: { select: { title: true } } },
     orderBy: [{ assignmentId: 'asc' }, { phaseId: 'asc' }, { attempt: 'desc' }],
   })
 }
@@ -958,7 +958,7 @@ export function listForStudentArchive(prisma: PrismaClient, studentId: number) {
       finalScore: true,
       needsReview: true,
       updatedAt: true,
-      phase: { select: { graded: true, weight: true, order: true, title: true } },
+      phase: { select: { graded: true, weight: true, rubricPoints: true, order: true, title: true } },
       assignment: {
         select: {
           id: true,

@@ -38,13 +38,15 @@ interface Row {
   hasVideo: boolean
   hasAudio: boolean
   hasImage: boolean
+  canAiGrade: boolean
+  maxScore: number
   durationSec: number
   recitedText: string
   violations: number
 }
 interface ModelOpt { id: string; label: string }
 // 一个可 AI 评阅的环节 + 它当前保存的批阅配置（评分标准 + 分值 + 感知/评分模型）。
-interface PhaseCfg { id: number; label: string; rubric: string; rubricPoints: RubricPoint[]; perceptionModel: string; judgeModel: string; sentenceCount: number }
+interface PhaseCfg { id: number; label: string; itemType: 'speech' | 'writing'; rubric: string; rubricPoints: RubricPoint[]; perceptionModel: string; judgeModel: string; sentenceCount: number }
 // 表单里现编的一套批阅配置（标准文字 + 分值 + 两模型）——分值与标准分开编辑。
 type CfgState = { rubric: string; rubricPoints: RubricPoint[]; perceptionModel: string; judgeModel: string }
 interface PollResult {
@@ -101,7 +103,7 @@ export function GradingClient(props: {
   const seedCfg = (p: PhaseCfg): CfgState => ({
     rubric: p.rubric || props.defaultRubric,
     rubricPoints: p.rubricPoints ?? [],
-    perceptionModel: p.perceptionModel || defaultPerception,
+    perceptionModel: p.itemType === 'writing' ? '' : (p.perceptionModel || defaultPerception),
     judgeModel: p.judgeModel || defaultJudge,
   })
   const [cfgByPhase, setCfgByPhase] = useState<Record<number, CfgState>>(
@@ -200,12 +202,13 @@ export function GradingClient(props: {
   // Grade one submission with ITS phase's saved config (the per-row 「AI 评阅」 button).
   function grade(submissionId: number, phaseId: number) {
     const cfg = cfgFor(phaseId)
+    const row = props.rows.find((r) => r.id === submissionId)
     setError(null)
     setBusyId(submissionId)
     startTransition(async () => {
       const fd = new FormData()
       fd.set('submissionId', String(submissionId))
-      fd.set('perceptionModel', cfg.perceptionModel)
+      fd.set('perceptionModel', row && !row.hasVideo && !row.hasAudio ? '' : cfg.perceptionModel)
       fd.set('judgeModel', cfg.judgeModel)
       fd.set('rubric', cfg.rubric)
       fd.set('rubricPoints', JSON.stringify(cfg.rubricPoints))
@@ -216,18 +219,17 @@ export function GradingClient(props: {
     })
   }
 
-  // 本环节全部 AI 评阅：对该环节所有待评且有视频的逐个跑（手动重评只支持视频；音频靠提交
-  // 时的自动评阅）。按本环节配置。
+  // 本环节全部 AI 评阅：对该环节所有待评且满足 AI 评阅条件（音/视频或写作文本）的逐个跑，按本环节配置。
   function gradePhase(phaseId: number) {
     const cfg = cfgFor(phaseId)
-    const ids = pendingForPhase(phaseId).filter((r) => r.hasVideo).map((r) => r.id)
-    if (ids.length === 0) return
+    const targets = pendingForPhase(phaseId).filter((r) => r.canAiGrade)
+    if (targets.length === 0) return
     setError(null)
     startTransition(async () => {
-      for (const id of ids) {
+      for (const r of targets) {
         const fd = new FormData()
-        fd.set('submissionId', String(id))
-        fd.set('perceptionModel', cfg.perceptionModel)
+        fd.set('submissionId', String(r.id))
+        fd.set('perceptionModel', r.hasVideo || r.hasAudio ? cfg.perceptionModel : '')
         fd.set('judgeModel', cfg.judgeModel)
         fd.set('rubric', cfg.rubric)
         fd.set('rubricPoints', JSON.stringify(cfg.rubricPoints))
@@ -460,20 +462,23 @@ export function GradingClient(props: {
             ) : null}
             {props.phases.map((p) => {
               const cfg = cfgFor(p.id)
-              const pend = pendingForPhase(p.id)
+              const pend = pendingForPhase(p.id).filter((r) => r.canAiGrade)
+              const isWriting = p.itemType === 'writing'
               const est = estimateGrading(
                 pend.map((r) => ({ hasVideo: r.hasVideo, hasAudio: r.hasAudio, hasImage: r.hasImage, durationSec: r.durationSec, recitedLen: r.recitedText.length })),
-                { perceptionModel: cfg.perceptionModel, judgeModel: cfg.judgeModel, rubricLen: cfg.rubric.length, sentencesLen: p.sentenceCount * 50 },
+                { perceptionModel: isWriting ? '' : cfg.perceptionModel, judgeModel: cfg.judgeModel, rubricLen: cfg.rubric.length, sentencesLen: p.sentenceCount * 50 },
               )
               const body = (
                 <div className="space-y-3">
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label>{t('grade.perceptionModel')}</Label>
-                      <Select value={cfg.perceptionModel} onChange={(e) => patchCfg(p.id, { perceptionModel: e.target.value })} aria-label={t('grade.perceptionModel')}>
-                        {props.perceptionModels.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                      </Select>
-                    </div>
+                  <div className={isWriting ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 gap-3 sm:grid-cols-2'}>
+                    {!isWriting ? (
+                      <div className="space-y-1.5">
+                        <Label>{t('grade.perceptionModel')}</Label>
+                        <Select value={cfg.perceptionModel} onChange={(e) => patchCfg(p.id, { perceptionModel: e.target.value })} aria-label={t('grade.perceptionModel')}>
+                          {props.perceptionModels.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                        </Select>
+                      </div>
+                    ) : null}
                     <div className="space-y-1.5">
                       <Label>{t('grade.judgeModel')}</Label>
                       <Select value={cfg.judgeModel} onChange={(e) => patchCfg(p.id, { judgeModel: e.target.value })} aria-label={t('grade.judgeModel')}>
@@ -496,9 +501,9 @@ export function GradingClient(props: {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" disabled={pending} onClick={() => savePhaseCfg(p.id)}>{t('grade.saveCfg')}</Button>
-                    {pend.some((r) => r.hasVideo) ? (
+                    {pend.length > 0 ? (
                       <Button size="sm" variant="secondary" disabled={pending} onClick={() => gradePhase(p.id)}>
-                        <Sparkles className="h-4 w-4" />{t('grade.gradePhase', { n: pend.filter((r) => r.hasVideo).length })}
+                        <Sparkles className="h-4 w-4" />{t('grade.gradePhase', { n: pend.length })}
                       </Button>
                     ) : null}
                   </div>
@@ -626,9 +631,11 @@ export function GradingClient(props: {
                   </details>
                 ) : null}
                 <div className="mt-2.5 flex flex-wrap gap-2">
-                  <Button size="sm" disabled={pending && busyId === r.id} onClick={() => grade(r.id, r.phaseId)}>
-                    <Sparkles className="h-3.5 w-3.5" />{busyId === r.id && pending ? t('grade.running') : t('grade.run')}
-                  </Button>
+                  {r.canAiGrade ? (
+                    <Button size="sm" disabled={pending && busyId === r.id} onClick={() => grade(r.id, r.phaseId)}>
+                      <Sparkles className="h-3.5 w-3.5" />{busyId === r.id && pending ? t('grade.running') : t('grade.run')}
+                    </Button>
+                  ) : null}
                   {r.hasVideo ? <Button size="sm" variant="outline" onClick={() => watch(r.id, 'video')}><Play className="h-3.5 w-3.5" />{t('grade.watch')}</Button> : null}
                   {r.hasAudio ? <Button size="sm" variant="outline" onClick={() => watch(r.id, 'audio')}><Play className="h-3.5 w-3.5" />{t('grade.listen')}</Button> : null}
                   {r.hasImage ? <Button size="sm" variant="outline" onClick={() => watch(r.id, 'image')}><Play className="h-3.5 w-3.5" />{t('grade.viewImage')}</Button> : null}
@@ -663,7 +670,7 @@ function OverrideForm({ row, disabled, t, onSave }: { row: Row; disabled: boolea
     <div className="mt-2.5 space-y-2 border-t border-border/60 pt-2.5">
       <div className="flex items-center gap-2">
         <Label htmlFor={`score-${row.id}`} className="w-14">{t('grade.score')}</Label>
-        <Input id={`score-${row.id}`} value={score} onChange={(e) => setScore(e.target.value)} type="number" min={0} max={100} className="h-10 w-24" />
+        <Input id={`score-${row.id}`} value={score} onChange={(e) => setScore(e.target.value)} type="number" min={0} max={row.maxScore} className="h-10 w-24" />
       </div>
       <Textarea value={feedback} onChange={(e) => setFeedback(e.target.value)} rows={2} />
       <Button size="sm" disabled={disabled} onClick={() => onSave(score, feedback)}>{t('grade.saveScore')}</Button>

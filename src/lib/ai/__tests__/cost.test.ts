@@ -43,6 +43,14 @@ describe('estimateGrading', () => {
     expect(e).toMatchObject({ count: 0, totalTokens: 0, usd: 0, cny: 0 })
   })
 
+  it('skips perception stage for text-only writing phases (empty perceptionModel)', () => {
+    const e = estimateGrading([sub({ recitedLen: 800 })], { perceptionModel: '', judgeModel: 'deepseek-v4-pro', rubricLen: 200, sentencesLen: 0 })
+    // Only judge tokens: (800/4 + 200/4) = 250 input + 400 output; no perception or transcript re-read overhead.
+    expect(e.inputTokens).toBe(250)
+    expect(e.outputTokens).toBe(400)
+    expect(e.usd).toBeGreaterThan(0)
+  })
+
   it('has a rate for every default + preset-reachable grading model (derived from the registry so it cannot drift — audit P0-2)', () => {
     // Derive the set the app can actually route to, so a new default/preset (e.g. #298's
     // deepseek-v4-pro default judge) can never again ship without a cost rate → silent $0.

@@ -8,6 +8,7 @@ const { gradeWriting, repo } = vi.hoisted(() => ({
   gradeWriting: vi.fn(),
   repo: {
     claimForProcessing: vi.fn(async () => ({ count: 1 })),
+    markProcessing: vi.fn(),
     markFailed: vi.fn(),
     revertToQueue: vi.fn(),
     applyGradeResult: vi.fn(),
@@ -35,7 +36,7 @@ const sub = (over: Record<string, unknown> = {}) => ({
   recitedText: 'My essay.',
   teacherScore: null,
   violations: null,
-  phase: { rubric: null, instructions: null, defaultJudgeModel: null, sentences: [], freePractice: false },
+  phase: { rubric: null, rubricPoints: null, instructions: null, defaultJudgeModel: null, sentences: [], freePractice: false },
   assignment: { rubric: null, instructions: null, defaultJudgeModel: null, sentences: [] },
   ...over,
 })
@@ -52,6 +53,26 @@ describe('autoGradeWriting', () => {
       status: 'GRADED', needsReview: false, aiScore: 90, finalScore: 90,
       judgeModel: 'jm', perceptionModel: '', transcript: 'My essay.', feedback: 'nice',
       inputTokens: 10, outputTokens: 20,
+    }))
+  })
+
+  it('uses markProcessing and persists graderUserId + custom maxScore when triggered manually (background: false)', async () => {
+    gradeWriting.mockResolvedValue({ judgeModel: 'jm', judge: { score: 9, feedback: 'great', confidence: 0.92 } })
+    const res = await autoGradeWriting(prisma, sub({ status: 'GRADED' }), {
+      judgeModel: 'jm',
+      rubric: 'R',
+      maxScore: 10,
+      graderUserId: 42,
+      background: false,
+    })
+    expect(repo.markProcessing).toHaveBeenCalledWith(prisma, 5)
+    expect(repo.claimForProcessing).not.toHaveBeenCalled()
+    expect(gradeWriting).toHaveBeenCalledWith(expect.objectContaining({ maxScore: 10 }))
+    expect(res).toEqual({ ok: true, needsReview: false })
+    expect(repo.applyGradeResult).toHaveBeenCalledWith(prisma, 5, expect.objectContaining({
+      aiScore: 9,
+      finalScore: 9,
+      gradedById: 42,
     }))
   })
 
@@ -114,6 +135,27 @@ describe('autoGradeWritingById', () => {
     repo.findGradable.mockResolvedValueOnce(sub())
     gradeWriting.mockResolvedValue({ judgeModel: 'jm', judge: { score: 70, feedback: 'ok', confidence: 0.9 } })
     await autoGradeWritingById(prisma, 5)
-    expect(gradeWriting).toHaveBeenCalledWith(expect.objectContaining({ rubric: DEFAULT_WRITING_RUBRIC }))
+    expect(gradeWriting).toHaveBeenCalledWith(expect.objectContaining({ rubric: DEFAULT_WRITING_RUBRIC, maxScore: 100 }))
+  })
+
+  it('composes phase rubricPoints into the prompt and passes their sum as maxScore', async () => {
+    const rubricPoints = JSON.stringify([
+      { name: '内容切题', points: 4 },
+      { name: '语言表达', points: 4 },
+      { name: '结构格式', points: 2 },
+    ])
+    repo.findGradable.mockResolvedValueOnce(
+      sub({
+        phase: { rubric: '按专升本应用文评分。', rubricPoints, instructions: null, defaultJudgeModel: null, sentences: [], freePractice: false },
+      }),
+    )
+    gradeWriting.mockResolvedValue({ judgeModel: 'jm', judge: { score: 9, feedback: 'good', confidence: 0.9 } })
+    await autoGradeWritingById(prisma, 5)
+    expect(gradeWriting).toHaveBeenCalledWith(
+      expect.objectContaining({
+        maxScore: 10,
+        rubric: expect.stringContaining('满分 10'),
+      }),
+    )
   })
 })
