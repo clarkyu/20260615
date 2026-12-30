@@ -3,6 +3,7 @@
 // school's scale the aggregation is cheap. All functions here are pure and
 // unit-tested; the page layer only loads rows and renders.
 import { logError } from '../log'
+import { parseRubricPoints, rubricMaxScore } from './rubric'
 
 export interface AnalyticsStudent {
   id: number
@@ -36,7 +37,7 @@ export interface RawPhaseRow {
   // Optional: the gradebook collapses phases and never needs per-sentence detail, so it
   // omits the (potentially large) aiResult JSON. Absent → perSentence is [].
   aiResult?: string | null
-  phase: { graded: boolean; weight: number } | null
+  phase: { graded: boolean; weight: number; rubricPoints?: string | null } | null
 }
 
 // The latest non-DRAFT submission per (student, assignment, phase). `rows` arrive
@@ -48,6 +49,8 @@ export interface PhaseSubmission {
   graded: boolean
   // 该环节在作业总分里的相对权重（老师发布时设，默认 1 = 等权）。
   weight: number
+  // 该环节满分（由 rubricPoints 各维度分值之和派生；null/未设 = 默认 100 分制）。
+  maxScore?: number | null
   status: string
   finalScore: number | null
   needsReview: boolean
@@ -67,6 +70,7 @@ export function latestPhaseSubmissions(rows: RawPhaseRow[]): PhaseSubmission[] {
       phaseId: s.phaseId ?? null,
       graded: s.phase?.graded ?? true,
       weight: s.phase?.weight ?? 1,
+      maxScore: rubricMaxScore(parseRubricPoints(s.phase?.rubricPoints)),
       status: s.status,
       finalScore: s.finalScore,
       needsReview: s.needsReview,
@@ -76,14 +80,19 @@ export function latestPhaseSubmissions(rows: RawPhaseRow[]): PhaseSubmission[] {
   return out
 }
 
-// THE weighted-mean formula for a multi-phase score: Σ(score × weight) / Σ weight over the
-// scored parts (each weight ≥ 1; all-1 degrades to a plain mean). The single definition of
-// "a multi-phase assignment's one score" — shared by collapsePhases AND the gradebook export
-// so the dashboard and the downloadable 成绩单 can never disagree.
-export function weightedPhaseMean(parts: { score: number | null; weight: number }[]): number | null {
-  const scored = parts.filter((p): p is { score: number; weight: number } => p.score != null)
+// THE weighted-mean formula for a multi-phase score: Σ(pct × weight) / Σ weight over the
+// scored parts (each weight ≥ 1; all-1 degrades to a plain mean). When a phase sets a
+// non-100 maxScore via rubricPoints (e.g. a 10-point essay or 12-point reorder phase in
+// an exam alongside 0–100 objective phases), normalize score/maxScore×100 first so mixed
+// scales never distort the 0–100 assignment total. Omitted / 100 maxScore keeps score as-is.
+// Shared by collapsePhases AND the gradebook/score export so dashboard and Excel never disagree.
+export function weightedPhaseMean(parts: { score: number | null; weight: number; maxScore?: number | null }[]): number | null {
+  const scored = parts.filter((p): p is { score: number; weight: number; maxScore?: number | null } => p.score != null)
   const totalWeight = scored.reduce((a, p) => a + Math.max(1, p.weight), 0)
-  return totalWeight > 0 ? scored.reduce((a, p) => a + p.score * Math.max(1, p.weight), 0) / totalWeight : null
+  if (totalWeight <= 0) return null
+  const pct = (p: { score: number; maxScore?: number | null }) =>
+    p.maxScore != null && p.maxScore > 0 && p.maxScore !== 100 ? (p.score / p.maxScore) * 100 : p.score
+  return scored.reduce((a, p) => a + pct(p) * Math.max(1, p.weight), 0) / totalWeight
 }
 
 // Collapse the per-phase submissions of an assignment into ONE analytics row per
@@ -101,8 +110,8 @@ export function collapsePhases(rows: PhaseSubmission[]): AnalyticsSubmission[] {
   const out: AnalyticsSubmission[] = []
   for (const group of byPair.values()) {
     const submitted = group.filter((g) => isSubmitted(g.status))
-    // 加权平均：总分 = Σ(环节分 × 权重) / Σ权重。权重全为 1 时退化成等权（与历史一致）。
-    const finalScore = weightedPhaseMean(submitted.filter((g) => g.graded).map((g) => ({ score: g.finalScore, weight: g.weight })))
+    // 加权平均：总分 = Σ(环节百分率 × 权重) / Σ权重。权重全为 1 且同为百分制时退化成等权平均。
+    const finalScore = weightedPhaseMean(submitted.filter((g) => g.graded).map((g) => ({ score: g.finalScore, weight: g.weight, maxScore: g.maxScore })))
     out.push({
       studentId: group[0].studentId,
       assignmentId: group[0].assignmentId,

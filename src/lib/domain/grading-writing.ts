@@ -23,6 +23,7 @@ import {
   DEFAULT_MAX_SCORE,
   type AutoGradeResult,
 } from './grading'
+import { composeRubric, parseRubricPoints } from './rubric'
 
 // A sensible fallback when the teacher didn't set a per-phase 评分标准 for a writing phase.
 export const DEFAULT_WRITING_RUBRIC =
@@ -44,15 +45,20 @@ export interface WritingGradable {
   recitedText: string | null
   teacherScore: number | null
   violations: string | null
-  phase: (WritingContent & { freePractice?: boolean }) | null
+  phase: (WritingContent & { freePractice?: boolean; rubricPoints?: string | null }) | null
   assignment: WritingContent
 }
 
 export interface AutoGradeWritingOptions {
   judgeModel: string
   rubric: string
+  maxScore?: number
+  graderUserId?: number | null
   instructions?: string
   referenceSentences?: { order: number; text: string }[]
+  // Default true (durable-queue guarded claim so background jobs never clobber a teacher grade).
+  // Manual teacher-triggered regrades pass false for an authoritative run.
+  background?: boolean
 }
 
 // Grade one writing submission end to end: text → judge → persist, including the review
@@ -67,10 +73,14 @@ export async function autoGradeWriting(
   // enqueued) — settle instead of failing, matching autoGradeById's "nothing to grade".
   if (!text) return { ok: false, error: 'err.nothingToGrade' }
 
-  // Writing grading is durable-queue only. Guarded claim: bail if a teacher (or another
-  // run) finalized it in the race window, so a fenced write below can't overwrite them.
-  const claimed = await submissionRepo.claimForProcessing(prisma, submission.id)
-  if (claimed.count === 0) return { ok: true, needsReview: false }
+  if (opts.background === false) {
+    await submissionRepo.markProcessing(prisma, submission.id)
+  } else {
+    // Guarded claim: bail if a teacher (or another run) finalized it in the race window,
+    // so a fenced write below can't overwrite them.
+    const claimed = await submissionRepo.claimForProcessing(prisma, submission.id)
+    if (claimed.count === 0) return { ok: true, needsReview: false }
+  }
 
   // Grade on the assignment-owning teacher's own API keys (BYOK); empty → platform key.
   const owner = await assignmentRepo.offeringTeacher(prisma, submission.assignmentId)
@@ -83,7 +93,7 @@ export async function autoGradeWriting(
     const result = await withAiKeys(keys, () => gradeWriting({
       judgeModelId: opts.judgeModel,
       rubric: opts.rubric,
-      maxScore: DEFAULT_MAX_SCORE,
+      maxScore: opts.maxScore ?? DEFAULT_MAX_SCORE,
       studentText: text,
       instructions: opts.instructions,
       referenceSentences: opts.referenceSentences,
@@ -117,7 +127,7 @@ export async function autoGradeWriting(
       // A teacher's earlier manual score always wins over the fresh AI score.
       finalScore: submission.teacherScore ?? result.judge.score,
       feedback: result.judge.feedback,
-      gradedById: null,
+      gradedById: opts.graderUserId ?? null,
       inputTokens: hasUsage ? inputTokens : null,
       outputTokens: hasUsage ? outputTokens : null,
       costUsd: hasUsage ? cost : null,
@@ -158,11 +168,16 @@ export async function autoGradeWritingById(prisma: PrismaClient, submissionId: n
   const owner = await assignmentRepo.offeringTeacher(prisma, submission.assignmentId)
   const phase = submission.phase
   const content = phase ?? submission.assignment
+  // 标准/分值分离(与口语 autoGradeById 对齐):rubricPoints 的维度分值拼进 rubric、满分取其和。
+  const criteria = phase?.rubric || submission.assignment.rubric || DEFAULT_WRITING_RUBRIC
+  const composed = composeRubric(criteria, parseRubricPoints(phase?.rubricPoints))
   return autoGradeWriting(prisma, submission, {
     judgeModel: phase?.defaultJudgeModel || submission.assignment.defaultJudgeModel || owner?.defaultJudgeModel || DEFAULT_JUDGE_MODEL,
-    rubric: phase?.rubric || submission.assignment.rubric || DEFAULT_WRITING_RUBRIC,
+    rubric: composed.text,
+    maxScore: composed.maxScore ?? DEFAULT_MAX_SCORE,
     instructions: (phase?.instructions || submission.assignment.instructions) ?? undefined,
     // Reference lines (a 默写 phase's target sentences); empty for open-ended writing.
     referenceSentences: content.sentences.map((s) => ({ order: s.order, text: s.text })),
+    background: true,
   })
 }

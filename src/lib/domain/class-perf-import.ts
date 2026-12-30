@@ -196,7 +196,7 @@ export function matchRoster(students: RainStudent[], roster: RosterEntry[]): Imp
   for (const m of all) {
     if (seenSysNo.has(m.studentNo)) {
       unmatched.push(...m.sources)
-      for (const src of m.sources) evicted.add(`${src.studentNo} ${src.name}`)
+      for (const src of m.sources) evicted.add(`${src.studentNo}\u0000${src.name}`)
       dupNoCount++
       continue
     }
@@ -205,7 +205,7 @@ export function matchRoster(students: RainStudent[], roster: RosterEntry[]): Imp
   }
   matched.sort((a, b) => a.studentNo.localeCompare(b.studentNo))
   // 被退回未匹配的行,不该再出现在「已修正」名单里(名单必须与实际落库一致)。
-  const finalCorrections = corrections.filter((c) => !evicted.has(`${c.fromNo} ${c.fromName}`))
+  const finalCorrections = corrections.filter((c) => !evicted.has(`${c.fromNo}\u0000${c.fromName}`))
   const merges = matched
     .filter((m) => m.sources.length > 1)
     .map((m) => ({ studentNo: m.studentNo, name: m.name, rows: m.sources.length }))

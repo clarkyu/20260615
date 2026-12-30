@@ -6,6 +6,7 @@ import * as offeringRepo from '@/lib/repo/offerings'
 import * as userRepo from '@/lib/repo/users'
 import * as submissionRepo from '@/lib/repo/submissions'
 import { weightedPhaseMean } from '@/lib/domain/analytics'
+import { parseRubricPoints, rubricMaxScore } from '@/lib/domain/rubric'
 import { buildScoreWorkbook, type ScoreExportRow } from '@/lib/roster'
 
 const STATUS: Record<string, string> = {
@@ -75,8 +76,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
     // Score = WEIGHTED mean over the GRADED phases — a multi-phase assignment's single score.
     const graded = phases.filter((p) => p.phase?.graded ?? true)
-    const finalScore = round1(weightedPhaseMean(graded.map((p) => ({ score: p.finalScore, weight: p.phase?.weight ?? 1 }))))
-    const aiScore = round1(weightedPhaseMean(graded.map((p) => ({ score: p.aiScore, weight: p.phase?.weight ?? 1 }))))
+    const phaseMax = (p: (typeof graded)[number]) => rubricMaxScore(parseRubricPoints(p.phase?.rubricPoints))
+    const finalScore = round1(weightedPhaseMean(graded.map((p) => ({ score: p.finalScore, weight: p.phase?.weight ?? 1, maxScore: phaseMax(p) }))))
+    const aiScore = round1(weightedPhaseMean(graded.map((p) => ({ score: p.aiScore, weight: p.phase?.weight ?? 1, maxScore: phaseMax(p) }))))
     const status = graded.length > 0 && graded.every((p) => p.status === 'GRADED') ? STATUS.GRADED : phases.some((p) => p.status === 'FLAGGED') ? STATUS.FLAGGED : STATUS.UPLOADED
     const multi = phases.length > 1
     const feedback = phases

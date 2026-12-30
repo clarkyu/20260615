@@ -27,6 +27,34 @@ describe('weightedPhaseMean — the single multi-phase score formula (shared by 
     expect(weightedPhaseMean([{ score: null, weight: 2 }])).toBeNull()
     expect(weightedPhaseMean([{ score: 70, weight: 0 }])).toBe(70) // weight floored to 1
   })
+
+  it('normalizes non-100 phase maxScore to a 0–100 percentage before weighting (Hubei exam parity)', () => {
+    // Full marks across the 6 Hubei ZSB exam sections:
+    // objective phases report 0–100 (weight = section points), subjective phases report raw 0–maxScore.
+    const fullMarks = weightedPhaseMean([
+      { score: 100, weight: 20, maxScore: null }, // Cloze (20 pts, objective 0–100)
+      { score: 100, weight: 32, maxScore: null }, // Reading fill (32 pts, objective 0–100)
+      { score: 100, weight: 12, maxScore: null }, // C2E fill (12 pts, objective 0–100)
+      { score: 12, weight: 12, maxScore: 12 }, // C2E sentence writing (max 12)
+      { score: 14, weight: 14, maxScore: 14 }, // E2C translation (max 14)
+      { score: 10, weight: 10, maxScore: 10 }, // Essay writing (max 10)
+    ])
+    expect(fullMarks).toBe(100)
+
+    // Partial marks: sum of raw earned points out of 100 = 16 + 24 + 9 + 9 + 10.5 + 8 = 76.5
+    const partial = weightedPhaseMean([
+      { score: 80, weight: 20 },
+      { score: 75, weight: 32 },
+      { score: 75, weight: 12 },
+      { score: 9, weight: 12, maxScore: 12 },
+      { score: 10.5, weight: 14, maxScore: 14 },
+      { score: 8, weight: 10, maxScore: 10 },
+    ])
+    expect(partial).toBeCloseTo(76.5, 6)
+
+    // Single 10-point writing drill: 8/10 → 80 on the 0–100 analytics scale
+    expect(weightedPhaseMean([{ score: 8, weight: 1, maxScore: 10 }])).toBe(80)
+  })
 })
 
 const phaseSub = (o: Partial<PhaseSubmission> & Pick<PhaseSubmission, 'studentId' | 'assignmentId'>): PhaseSubmission => ({
@@ -237,6 +265,21 @@ describe('latestPhaseSubmissions + collapsePhases', () => {
       phaseSub({ studentId: 1, assignmentId: 10, phaseId: 2, graded: true, finalScore: 40, weight: 1 }),
     ]
     expect(collapsePhases(phases)[0].finalScore).toBe(70) // equal-weight would be 60
+  })
+
+  it('normalizes rubricPoints-derived phase maxScore through latestPhaseSubmissions + collapsePhases', () => {
+    const phases = latestPhaseSubmissions([
+      raw({ studentId: 1, assignmentId: 10, phaseId: 1, finalScore: 100, phase: { graded: true, weight: 90, rubricPoints: null } }),
+      raw({
+        studentId: 1,
+        assignmentId: 10,
+        phaseId: 2,
+        finalScore: 10,
+        phase: { graded: true, weight: 10, rubricPoints: JSON.stringify([{ name: '内容', points: 6 }, { name: '语言', points: 4 }]) },
+      }),
+    ])
+    expect(phases.find((p) => p.phaseId === 2)?.maxScore).toBe(10)
+    expect(collapsePhases(phases)[0].finalScore).toBe(100)
   })
 
   it('feeds the existing analytics: a 2-phase assignment scores its mean', () => {

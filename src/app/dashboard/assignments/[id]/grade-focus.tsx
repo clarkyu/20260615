@@ -24,6 +24,8 @@ export interface FocusRow {
   hasVideo: boolean
   hasAudio: boolean
   hasImage: boolean
+  canAiGrade: boolean
+  maxScore: number
   recitedText: string
   violations: number
 }
@@ -90,7 +92,7 @@ export function GradeFocus({
       else if (e.key === 'ArrowRight') { if (index < rows.length - 1) setIndex(index + 1) }
       else if (k === 's') { e.preventDefault(); if (!busy) void save(true) }
       else if (k === 'a') { if (cur && cur.aiScore != null) { setScore(String(cur.aiScore)); if (cur.feedback) setFeedback(cur.feedback) } }
-      else if (k === 'r') { if (!busy) void runAi() }
+      else if (k === 'r') { if (!busy && cur?.canAiGrade) void runAi() }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -100,11 +102,12 @@ export function GradeFocus({
   if (!cur) return null
 
   async function runAi() {
+    if (!cur.canAiGrade) return
     setBusy(true); setError(null)
     const cfg = cfgFor(cur.phaseId)
     const fd = new FormData()
     fd.set('submissionId', String(cur.id))
-    fd.set('perceptionModel', cfg.perceptionModel)
+    fd.set('perceptionModel', cur.hasVideo || cur.hasAudio ? cfg.perceptionModel : '')
     fd.set('judgeModel', cfg.judgeModel)
     fd.set('rubric', cfg.rubric)
     fd.set('rubricPoints', JSON.stringify(cfg.rubricPoints))
@@ -127,6 +130,8 @@ export function GradeFocus({
     if (advance && index < rows.length - 1) setIndex(index + 1)
     else if (advance) onClose()
   }
+
+  const hasAnyMedia = cur.hasVideo || cur.hasAudio || cur.hasImage || takes.length > 0
 
   return (
     <div role="dialog" aria-modal="true" aria-label={t('grade.focus')} className="safe-bottom safe-top fixed inset-0 z-50 flex flex-col bg-background">
@@ -177,38 +182,42 @@ export function GradeFocus({
             ))}
           </div>
         ) : null}
-        {!cur.hasVideo && !cur.hasAudio && !cur.hasImage && takes.length === 0 ? (
+        {!hasAnyMedia && !cur.recitedText ? (
           <div className="grid h-28 w-full place-items-center rounded-lg bg-secondary text-sm text-muted-foreground">{t('grade.noSub')}</div>
         ) : null}
 
         {cur.recitedText ? (
-          <details className="text-xs">
+          <details open={!hasAnyMedia} className="text-xs">
             <summary className="cursor-pointer text-muted-foreground">{t('grade.text')}</summary>
             <pre className="mt-1 whitespace-pre-wrap rounded-lg bg-secondary p-2 font-sans">{cur.recitedText}</pre>
           </details>
         ) : null}
 
-        <div className="rounded-xl border border-border/70 p-3">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">{t('grade.aiSuggest')}</span>
-            <span className="text-lg font-bold">{cur.aiScore != null ? cur.aiScore : '—'}</span>
+        {cur.canAiGrade || cur.aiScore != null ? (
+          <div className="rounded-xl border border-border/70 p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-muted-foreground">{t('grade.aiSuggest')}</span>
+              <span className="text-lg font-bold">{cur.aiScore != null ? cur.aiScore : '—'}</span>
+            </div>
+            <div className="mt-2 flex gap-2">
+              {cur.canAiGrade ? (
+                <Button size="sm" variant="secondary" disabled={busy} onClick={runAi}>
+                  <Sparkles className="h-3.5 w-3.5" />{busy ? t('grade.running') : t('grade.run')}
+                </Button>
+              ) : null}
+              {cur.aiScore != null ? (
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => { setScore(String(cur.aiScore)); if (cur.feedback) setFeedback(cur.feedback) }}>
+                  {t('grade.acceptAi')}
+                </Button>
+              ) : null}
+            </div>
           </div>
-          <div className="mt-2 flex gap-2">
-            <Button size="sm" variant="secondary" disabled={busy} onClick={runAi}>
-              <Sparkles className="h-3.5 w-3.5" />{busy ? t('grade.running') : t('grade.run')}
-            </Button>
-            {cur.aiScore != null ? (
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => { setScore(String(cur.aiScore)); if (cur.feedback) setFeedback(cur.feedback) }}>
-                {t('grade.acceptAi')}
-              </Button>
-            ) : null}
-          </div>
-        </div>
+        ) : null}
 
         <div className="space-y-2">
           <div className="flex items-center gap-3">
             <span className="w-14 text-sm text-muted-foreground">{t('grade.score')}</span>
-            <Input value={score} onChange={(e) => setScore(e.target.value)} type="number" min={0} max={100} className="h-12 w-28 text-xl font-bold" />
+            <Input value={score} onChange={(e) => setScore(e.target.value)} type="number" min={0} max={cur.maxScore} className="h-12 w-28 text-xl font-bold" />
           </div>
           <Textarea value={feedback} onChange={(e) => setFeedback(e.target.value)} rows={3} placeholder={t('grade.rubricPh')} aria-label={t('grade.rubricPh')} />
         </div>

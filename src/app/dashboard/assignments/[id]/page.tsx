@@ -8,8 +8,9 @@ import { getDb } from '@/lib/db'
 import { getT } from '@/lib/i18n-server'
 import { modelsForCapability } from '@/lib/ai/registry'
 import { countViolations } from '@/lib/domain/grading'
-import { parseRubricPoints } from '@/lib/domain/rubric'
+import { parseRubricPoints, rubricMaxScore } from '@/lib/domain/rubric'
 import { representativeSubmission } from '@/lib/domain/submit'
+import { phaseItemType } from '@/lib/phase-item-type'
 import { parseChoices, sameChoiceSet } from '@/lib/choices'
 import { clip } from '@/lib/text'
 import * as assignmentRepo from '@/lib/repo/assignments'
@@ -72,38 +73,51 @@ export default async function AssignmentDetailPage({ params }: { params: Promise
 
   // 单选投票环节按「票数分布」整体呈现（见下方 pollResults），不逐个学生进评分列表。
   const pollPhaseIds = new Set(assignment.phases.filter((p) => p.requireChoice).map((p) => p.id))
+  const phaseById = new Map(assignment.phases.map((p) => [p.id, p]))
 
   const rows = [...latestByStudentPhase.values()]
     .filter((s) => !pollPhaseIds.has(s.phaseId ?? -1))
-    .map((s) => ({
-      id: s.id,
-      studentName: s.student.name ?? '',
-      studentNo: s.student.studentNo ?? '',
-      className: assignment.offering.class.name,
-      phaseId: s.phaseId ?? 0,
-      phaseOrder: s.phase?.order ?? 0,
-      phaseLabel: multiPhase ? (s.phase?.title?.trim() || t('phase.nth', { n: s.phase?.order ?? 0 })) : undefined,
-      status: s.status,
-      needsReview: s.needsReview,
-      aiScore: s.aiScore,
-      finalScore: s.finalScore,
-      feedback: s.feedback ?? '',
-      hasVideo: Boolean(s.videoKey),
-      hasAudio: Boolean(s.audioKey),
-      hasImage: Boolean(s.imageKey),
-      durationSec: s.durationSec ?? 0,
-      recitedText: s.recitedText ?? '',
-      violations: countViolations(s.violations),
-    }))
+    .map((s) => {
+      const phase = s.phaseId != null ? phaseById.get(s.phaseId) : undefined
+      const itemType = phaseItemType(phase ?? assignment)
+      const text = s.recitedText ?? ''
+      return {
+        id: s.id,
+        studentName: s.student.name ?? '',
+        studentNo: s.student.studentNo ?? '',
+        className: assignment.offering.class.name,
+        phaseId: s.phaseId ?? 0,
+        phaseOrder: s.phase?.order ?? 0,
+        phaseLabel: multiPhase ? (s.phase?.title?.trim() || t('phase.nth', { n: s.phase?.order ?? 0 })) : undefined,
+        status: s.status,
+        needsReview: s.needsReview,
+        aiScore: s.aiScore,
+        finalScore: s.finalScore,
+        feedback: s.feedback ?? '',
+        hasVideo: Boolean(s.videoKey),
+        hasAudio: Boolean(s.audioKey),
+        hasImage: Boolean(s.imageKey),
+        canAiGrade: Boolean(s.videoKey || s.audioKey || (itemType === 'writing' && text.trim())),
+        maxScore: rubricMaxScore(parseRubricPoints(phase?.rubricPoints)) ?? 100,
+        durationSec: s.durationSec ?? 0,
+        recitedText: text,
+        violations: countViolations(s.violations),
+      }
+    })
     .sort((a, b) => a.studentNo.localeCompare(b.studentNo) || a.phaseOrder - b.phaseOrder)
 
-  // 可 AI 评阅的环节（要有音/视频；纯投票/自由文本/手写不走 AI）+ 各自已保存的批阅配置，
+  // 可 AI 评阅的环节（口语音/视频 + 写作文本；纯投票/客观填空/纯手写不走 AI）+ 各自已保存的批阅配置，
   // 供老师「按环节」配置评分标准/模型并预估用量。
   const phases = assignment.phases
-    .filter((p) => !pollPhaseIds.has(p.id) && (p.requireVideo || p.requireAudio))
+    .filter((p) => {
+      if (pollPhaseIds.has(p.id)) return false
+      const kind = phaseItemType(p)
+      return kind === 'speech' || (kind === 'writing' && (p.requireFreeText || p.requireText))
+    })
     .map((p) => ({
       id: p.id,
       label: p.title?.trim() || t('phase.nth', { n: p.order }),
+      itemType: phaseItemType(p) as 'speech' | 'writing',
       rubric: p.rubric ?? '',
       rubricPoints: parseRubricPoints(p.rubricPoints),
       perceptionModel: p.defaultPerceptionModel ?? '',

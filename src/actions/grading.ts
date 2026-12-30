@@ -4,7 +4,9 @@ import { revalidatePath } from 'next/cache'
 import { staffContext } from '@/lib/action-context'
 import { presignDownload, storageConfigured } from '@/lib/storage'
 import { autoGradeSubmission, DEFAULT_MAX_SCORE, DEFAULT_RUBRIC } from '@/lib/domain/grading'
-import { composeRubric, parseRubricPoints, serializeRubricPoints, type RubricPoint } from '@/lib/domain/rubric'
+import { autoGradeWriting, DEFAULT_WRITING_RUBRIC } from '@/lib/domain/grading-writing'
+import { composeRubric, parseRubricPoints, rubricMaxScore, serializeRubricPoints, type RubricPoint } from '@/lib/domain/rubric'
+import { phaseItemType } from '@/lib/phase-item-type'
 import { assignPollVote as assignPollVoteService, assignPollVotesBulk as assignPollVotesBulkService, unassignPollVote as unassignPollVoteService, unifyPollSiblings, type UnifyReport } from '@/lib/domain/poll-unify'
 import * as submissionRepo from '@/lib/repo/submissions'
 import * as assignmentRepo from '@/lib/repo/assignments'
@@ -52,7 +54,8 @@ export async function runGrading(prevState: unknown, formData: FormData): Promis
   const parsed = parseForm(
     z.object({
       submissionId: reqId,
-      perceptionModel: reqText('err.needModels', 100),
+      // 写作环节不需要感知模型；口语（视频/音频）分支内仍强校验非空。
+      perceptionModel: optText(100),
       judgeModel: reqText('err.needModels', 100),
       rubric: optText(2000),
     }),
@@ -60,11 +63,9 @@ export async function runGrading(prevState: unknown, formData: FormData): Promis
   )
   if (!parsed.ok) return { error: t(parsed.error) }
   const { submissionId, perceptionModel, judgeModel } = parsed.data
-  const rubric = parsed.data.rubric || DEFAULT_RUBRIC
 
   const submission = await submissionRepo.findForStaff(prisma, submissionId, user.schoolId, user.userId, user.role)
   if (!submission) return { error: t('err.subNoAccess') }
-  if (!submission.videoKey) return { error: t('err.noVideoToGrade') }
 
   // 标准/分值分离：把环节分值拼进 rubric、满分取分值之和（无分值 → 满分默认）。分值优先取表单
   // （评分页现编即时生效，与现编 rubric 一致）；表单没带则回退该环节已存的分值。用原始 formData
@@ -73,8 +74,39 @@ export async function runGrading(prevState: unknown, formData: FormData): Promis
   const points = typeof rawPoints === 'string' && rawPoints.length <= 4000
     ? parseRubricPoints(rawPoints)
     : parseRubricPoints(submission.phase?.rubricPoints)
-  const composed = composeRubric(rubric, points)
-  const res = await autoGradeSubmission(prisma, submission, { perceptionModel, judgeModel, rubric: composed.text, maxScore: composed.maxScore ?? DEFAULT_MAX_SCORE, graderUserId: user.userId })
+
+  const hasMedia = Boolean(submission.videoKey || submission.audioKey)
+  const itemType = phaseItemType(submission.phase ?? submission.assignment)
+
+  let res: { ok: true; needsReview: boolean } | { ok: false; error: string }
+  if (hasMedia) {
+    if (!perceptionModel) return { error: t('err.needModels') }
+    const rubric = parsed.data.rubric || DEFAULT_RUBRIC
+    const composed = composeRubric(rubric, points)
+    res = await autoGradeSubmission(prisma, submission, {
+      perceptionModel,
+      judgeModel,
+      rubric: composed.text,
+      maxScore: composed.maxScore ?? DEFAULT_MAX_SCORE,
+      graderUserId: user.userId,
+    })
+  } else if (itemType === 'writing' && submission.recitedText?.trim()) {
+    const rubric = parsed.data.rubric || DEFAULT_WRITING_RUBRIC
+    const composed = composeRubric(rubric, points)
+    const content = submission.phase ?? submission.assignment
+    res = await autoGradeWriting(prisma, submission, {
+      judgeModel,
+      rubric: composed.text,
+      maxScore: composed.maxScore ?? DEFAULT_MAX_SCORE,
+      instructions: (submission.phase?.instructions || submission.assignment.instructions) ?? undefined,
+      referenceSentences: content.sentences.map((s) => ({ order: s.order, text: s.text })),
+      graderUserId: user.userId,
+      background: false,
+    })
+  } else {
+    return { error: t('err.nothingToGrade') }
+  }
+
   // res.error is an i18n key (e.g. err.mediaUnavailable) or a raw model message; t()
   // translates the former and passes the latter through unchanged.
   if (!res.ok) return { error: res.error ? t(res.error) : t('err.gradeFail') }
@@ -199,7 +231,7 @@ export async function overrideScore(prevState: unknown, formData: FormData): Pro
   const parsed = parseForm(
     z.object({
       submissionId: reqId,
-      score: z.coerce.number({ error: 'err.scoreRange' }).min(0, 'err.scoreRange').max(MAX_SCORE, 'err.scoreRange'),
+      score: z.coerce.number({ error: 'err.scoreRange' }).min(0, 'err.scoreRange'),
       feedback: optText(2000),
     }),
     formData,
@@ -209,6 +241,12 @@ export async function overrideScore(prevState: unknown, formData: FormData): Pro
 
   const submission = await submissionRepo.findForStaff(prisma, submissionId, user.schoolId, user.userId, user.role)
   if (!submission) return { error: t('err.subNoAccess') }
+
+  // 上限跟随该环节 rubricPoints 之和（如 10 分作文、12 分连词成句、或 >100 附加分环节）；无分值配置回退 100。
+  const phaseMax = rubricMaxScore(parseRubricPoints(submission.phase?.rubricPoints)) ?? MAX_SCORE
+  if (score > phaseMax) {
+    return { error: phaseMax === MAX_SCORE ? t('err.scoreRange') : t('err.scoreRangeMax', { max: phaseMax }) }
+  }
 
   await submissionRepo.applyTeacherOverride(prisma, submission.id, {
     teacherScore: score,

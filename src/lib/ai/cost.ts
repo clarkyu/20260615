@@ -80,20 +80,26 @@ export function estimateGrading(
   let judgeInput = 0 // 评分输入（转写 + 参考材料 + 背诵文本）
   let judgeOutput = 0 // 评分输出（分数 + 评语）
   let whisperMin = 0
+  const hasPerception = Boolean(opts.perceptionModel)
   for (const s of subs) {
-    let media = 0
-    if (s.hasVideo) media += (s.durationSec || TOK.defaultVideoSec) * TOK.videoPerSec
-    if (s.hasImage) media += TOK.imageTokens
-    if (s.hasAudio) {
-      const sec = s.durationSec || TOK.defaultAudioSec
-      percAudioInput += sec * TOK.audioPerSec
-      whisperMin += sec / 60
-    }
     const recited = Math.ceil(Math.max(0, s.recitedLen) / TOK.charsPerToken)
-    percOtherInput += media + recited + refTok
-    perceptionOutput += TOK.outputPerSub
-    // 评分阶段要重读感知转写 + 参考材料 + 背诵文本——这段此前完全没算进去。
-    judgeInput += refTok + TOK.outputPerSub + recited
+    if (hasPerception) {
+      let media = 0
+      if (s.hasVideo) media += (s.durationSec || TOK.defaultVideoSec) * TOK.videoPerSec
+      if (s.hasImage) media += TOK.imageTokens
+      if (s.hasAudio) {
+        const sec = s.durationSec || TOK.defaultAudioSec
+        percAudioInput += sec * TOK.audioPerSec
+        whisperMin += sec / 60
+      }
+      percOtherInput += media + recited + refTok
+      perceptionOutput += TOK.outputPerSub
+      // 评分阶段要重读感知转写 + 参考材料 + 背诵文本——这段此前完全没算进去。
+      judgeInput += refTok + TOK.outputPerSub + recited
+    } else {
+      // 纯文本写作评阅无感知阶段：只计单次 judge 输入（标准 + 参考句 + 学生文本）与输出。
+      judgeInput += refTok + recited
+    }
     judgeOutput += TOK.outputPerSub
   }
 
