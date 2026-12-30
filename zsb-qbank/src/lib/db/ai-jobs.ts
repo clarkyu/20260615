@@ -1,9 +1,9 @@
 import { and, eq, inArray, ne, or, isNull, sql } from 'drizzle-orm'
 import type { Db } from './client'
-import { aiGradeCache, aiJobs, attempts, groups, items, papers, responses, wrongAnswers } from './schema'
+import { aiGradeCache, aiJobs, attempts, groups, items, mediaAssets, papers, responses, wrongAnswers } from './schema'
 import { studentAnswerSchema, type Item } from '@/lib/schema/paper'
 import { parseItemRow } from './item-parse'
-import { AiError, type AiCaller, extractJson } from '@/lib/ai/client'
+import { AiError, type AiCaller, type AudioTranscriber, extractJson } from '@/lib/ai/client'
 import { PROMPT_VERSION, buildExplainUser, buildGradeUser, gradePromptFor, loadPrompt, studentAnswerText } from '@/lib/ai/prompts'
 import { answerHash } from '@/lib/ai/hash'
 import {
@@ -14,16 +14,18 @@ import {
   postprocessAiGrade,
   type AiGradeResult,
 } from '@/lib/grading/ai-postprocess'
+import { applyOralDurationFloor, wordAccuracy, wordsPerMinute } from '@/lib/grading/oral'
 import { normalizeText, wordCount } from '@/lib/grading/normalize'
+import { readMediaBytes } from '@/lib/media/storage'
 import { parseMarkdown } from '@/lib/import/rules'
 import { ruleDraftToPaper, suggestPaperId, suggestYear, validateDraft, type DraftIssue, type PaperMeta } from '@/lib/import/draft'
 import { mergeAiItems, parseGroupWithAi } from '@/lib/import/ai'
 import { buildGenerateUser, cleanDistractors, distractorsResultSchema, validateVariant, variantsResultSchema } from '@/lib/ai/generate'
 
 // ai_jobs 队列(SPEC §9.1:数据库表 + 应用内轮询工作线程,不引 Redis)。
-//   grade  —— 主观题(short_answer / translate_e2c / writing)评分与 translate_c2e_fill 兜底
+//   grade  —— 主观题(short_answer / translate_e2c / writing / oral_read / speech)评分与 translate_c2e_fill 兜底
 //   explain —— 小题解析草稿(§5.4,教师在导入向导确认后才写回 item)
-// 约束(§5.3):空答案不调 AI;同一小题 + 同一规范化答案按哈希缓存不重复计费;
+// 约束(§5.3):空答案不调 AI;同一小题 + 同一规范化答案(或媒体 sha256)按哈希缓存不重复计费;
 // confidence < 0.6 或调用失败 → needs_review;AI 未配置时不崩溃,直接分流待评;教师评分是终评。
 // 正确性要点(评审 2026-09-13):送评答案在入队时快照进 payload,缓存键与快照一致;执行前先查
 // 缓存;写回前核对学生答案未变且不是教师终评(否则作废 superseded);running 超时回收;
@@ -39,8 +41,13 @@ export interface GradeJobPayload {
   responseId: string
   itemId: string
   mode: 'subjective' | 'c2e_fallback'
-  /** 入队时的学生答案快照:执行、缓存、写回都以它为准 */
+  /** 入队时的学生答案快照(口语题可为空串或预转写文本) */
   answer: string
+  /** 口语 / 演讲题媒体快照 */
+  mediaId?: string
+  mediaKind?: 'audio' | 'video'
+  mediaSha256?: string
+  durationSec?: number
   hash: string
   promptVersion: string
 }
@@ -70,6 +77,17 @@ type AiJobRow = typeof aiJobs.$inferSelect
 export interface AiModels {
   gradingModel: string
   authoringModel: string
+  perceptionModel?: string
+}
+
+export interface OralGradeMeta {
+  transcript: string
+  mediaId: string
+  mediaKind: 'audio' | 'video'
+  durationSec: number
+  wpm: number
+  wordAccuracy?: number
+  perceptionModel?: string
 }
 
 export interface EnqueueOutcome {
@@ -81,6 +99,25 @@ export interface EnqueueOutcome {
 }
 
 const parseItem = parseItemRow
+
+function isOralItem(item: Item): item is Extract<Item, { type: 'oral_read' | 'speech' }> {
+  return item.type === 'oral_read' || item.type === 'speech'
+}
+
+function cachedOralMeta(raw: unknown, fallback: { mediaId: string; mediaKind: 'audio' | 'video'; durationSec: number }): OralGradeMeta | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const o = (raw as { _oral?: Record<string, unknown> })._oral
+  if (!o || typeof o.transcript !== 'string') return undefined
+  return {
+    transcript: o.transcript,
+    mediaId: fallback.mediaId,
+    mediaKind: fallback.mediaKind,
+    durationSec: typeof o.durationSec === 'number' ? o.durationSec : fallback.durationSec,
+    wpm: typeof o.wpm === 'number' ? o.wpm : 0,
+    ...(typeof o.wordAccuracy === 'number' ? { wordAccuracy: o.wordAccuracy } : {}),
+    ...(typeof o.perceptionModel === 'string' ? { perceptionModel: o.perceptionModel } : {}),
+  }
+}
 
 async function stimulusOf(db: Db, groupId: string): Promise<string | null> {
   const g = await db.query.groups.findFirst({ where: eq(groups.id, groupId) })
@@ -111,13 +148,23 @@ export async function applyGradeToResponse(
   item: Item,
   result: AiGradeResult,
   needsReview: boolean,
-  meta: { source: 'ai' | 'cache'; model: string; mode: GradeJobPayload['mode']; expectAnswer?: string },
+  meta: {
+    source: 'ai' | 'cache'
+    model: string
+    mode: GradeJobPayload['mode']
+    expectAnswer?: string
+    expectMediaId?: string
+    oral?: OralGradeMeta
+  },
 ): Promise<boolean> {
   const current = await db.query.responses.findFirst({ where: eq(responses.id, responseId) })
   if (!current) return false
   if (current.gradeSource === 'teacher') return false
-  if (meta.expectAnswer !== undefined) {
-    const now = studentAnswerText(studentAnswerSchema.safeParse(current.answer).data ?? null)
+  const parsedCurrent = studentAnswerSchema.safeParse(current.answer).data ?? null
+  if (meta.expectMediaId !== undefined) {
+    if (!parsedCurrent || parsedCurrent.type !== 'media' || parsedCurrent.mediaId !== meta.expectMediaId) return false
+  } else if (meta.expectAnswer !== undefined) {
+    const now = studentAnswerText(parsedCurrent)
     if (now !== meta.expectAnswer) return false
   }
   const verdict = meta.mode === 'c2e_fallback' ? (result.score >= item.score ? 'correct' : 'wrong') : 'graded'
@@ -138,6 +185,17 @@ export async function applyGradeToResponse(
           model: meta.model,
           source: meta.source,
           promptVersion: PROMPT_VERSION,
+          ...(meta.oral
+            ? {
+                transcript: meta.oral.transcript,
+                mediaId: meta.oral.mediaId,
+                mediaKind: meta.oral.mediaKind,
+                durationSec: meta.oral.durationSec,
+                wpm: meta.oral.wpm,
+                ...(meta.oral.wordAccuracy !== undefined ? { wordAccuracy: meta.oral.wordAccuracy } : {}),
+                ...(meta.oral.perceptionModel ? { perceptionModel: meta.oral.perceptionModel } : {}),
+              }
+            : {}),
         },
       },
     })
@@ -160,10 +218,16 @@ export async function recomputeAttemptScore(db: Db, attemptId: string): Promise<
  * 标记「待老师评」(AI 不可用 / 多次失败 / 结构不合法 / 注入嫌疑):主观题不给分等老师;
  * 汉译英兜底按 §5.2「AI 不可用时记 0 并 needs_review」。教师终评不覆盖。
  */
-async function markNeedsReview(db: Db, responseId: string, reason: string, score: number | null = null): Promise<void> {
+async function markNeedsReview(
+  db: Db,
+  responseId: string,
+  reason: string,
+  score: number | null = null,
+  extraAi: Record<string, unknown> = {},
+): Promise<void> {
   await db
     .update(responses)
-    .set({ score, needsReview: true, gradeDetail: { verdict: 'needs_review', ai: { error: reason, promptVersion: PROMPT_VERSION } } })
+    .set({ score, needsReview: true, gradeDetail: { verdict: 'needs_review', ai: { error: reason, promptVersion: PROMPT_VERSION, ...extraAi } } })
     .where(and(eq(responses.id, responseId), or(isNull(responses.gradeSource), ne(responses.gradeSource, 'teacher'))))
 }
 
@@ -183,7 +247,73 @@ export async function enqueueGradeJob(
     return { jobId: null, cached: false, empty: false }
   }
   if (resp.gradeSource === 'teacher') return { jobId: null, cached: false, empty: false }
-  const answer = studentAnswerText(studentAnswerSchema.safeParse(resp.answer).data ?? null)
+  const parsedAnswer = studentAnswerSchema.safeParse(resp.answer).data ?? null
+
+  if (isOralItem(item)) {
+    if (!parsedAnswer || parsedAnswer.type !== 'media') {
+      await db
+        .update(responses)
+        .set({ score: 0, gradeSource: 'auto', gradeDetail: { verdict: 'empty' }, needsReview: false })
+        .where(eq(responses.id, resp.id))
+      await recomputeAttemptScore(db, args.attemptId)
+      return { jobId: null, cached: false, empty: true }
+    }
+    const asset = await db.query.mediaAssets.findFirst({
+      where: and(eq(mediaAssets.id, parsedAnswer.mediaId), eq(mediaAssets.attemptId, args.attemptId), eq(mediaAssets.itemId, args.itemId)),
+    })
+    if (!asset) {
+      await markNeedsReview(db, resp.id, 'media_missing')
+      return { jobId: null, cached: false, empty: false }
+    }
+    const durationSec = parsedAnswer.durationSec > 0 ? parsedAnswer.durationSec : asset.durationSec
+    const hash = answerHash(args.itemId, `media:${asset.sha256}`, PROMPT_VERSION)
+    const hit = await db.query.aiGradeCache.findFirst({
+      where: and(eq(aiGradeCache.itemId, args.itemId), eq(aiGradeCache.answerHash, hash)),
+    })
+    if (hit) {
+      const post = postprocessAiGrade(hit.result, item.score)
+      if (post.ok) {
+        const oral = cachedOralMeta(hit.result, { mediaId: asset.id, mediaKind: asset.kind, durationSec })
+        await applyGradeToResponse(db, resp.id, item, post.result, post.needsReview, {
+          source: 'cache',
+          model: hit.model,
+          mode: args.mode,
+          expectMediaId: asset.id,
+          oral,
+        })
+        await recomputeAttemptScore(db, args.attemptId)
+        return { jobId: null, cached: true, empty: false }
+      }
+    }
+    const pending = await db.query.aiJobs.findFirst({
+      where: and(
+        eq(aiJobs.kind, 'grade'),
+        inArray(aiJobs.status, ['queued', 'running']),
+        sql`${aiJobs.payload}->>'responseId' = ${resp.id}`,
+        sql`${aiJobs.payload}->>'hash' = ${hash}`,
+      ),
+    })
+    if (pending) return { jobId: pending.id, cached: false, empty: false }
+    const payload: GradeJobPayload = {
+      kind: 'grade',
+      attemptId: args.attemptId,
+      responseId: resp.id,
+      itemId: args.itemId,
+      mode: args.mode,
+      answer: parsedAnswer.transcript?.trim() ?? '',
+      mediaId: asset.id,
+      mediaKind: asset.kind,
+      mediaSha256: asset.sha256,
+      durationSec,
+      hash,
+      promptVersion: PROMPT_VERSION,
+    }
+    await db.update(responses).set({ score: null, gradeDetail: { verdict: 'pending' }, needsReview: false }).where(eq(responses.id, resp.id))
+    const [job] = await db.insert(aiJobs).values({ kind: 'grade', payload }).returning({ id: aiJobs.id })
+    return { jobId: job?.id ?? null, cached: false, empty: false }
+  }
+
+  const answer = studentAnswerText(parsedAnswer)
   if (answer.trim() === '') {
     await db
       .update(responses)
@@ -319,7 +449,172 @@ async function finishJob(db: Db, job: AiJobRow, status: 'done' | 'failed' | 'que
     .where(eq(aiJobs.id, job.id))
 }
 
-async function runGradeJob(db: Db, job: AiJobRow, payload: GradeJobPayload, ai: AiCaller | null, model: string): Promise<'done' | 'failed' | 'retry'> {
+async function runOralGradeJob(
+  db: Db,
+  job: AiJobRow,
+  payload: GradeJobPayload,
+  resp: typeof responses.$inferSelect,
+  item: Extract<Item, { type: 'oral_read' | 'speech' }>,
+  ai: AiCaller | null,
+  models: AiModels,
+  transcriber: AudioTranscriber | null,
+): Promise<'done' | 'failed' | 'retry'> {
+  const promptName = gradePromptFor(item)!
+  const mediaId = payload.mediaId
+  const asset = mediaId ? await db.query.mediaAssets.findFirst({ where: eq(mediaAssets.id, mediaId) }) : null
+  if (!asset) {
+    await markNeedsReview(db, resp.id, 'media_missing')
+    await finishJob(db, job, 'failed', { error: 'media_missing' })
+    return 'failed'
+  }
+  const hash = answerHash(payload.itemId, `media:${asset.sha256}`, PROMPT_VERSION)
+  let durationSec = payload.durationSec && payload.durationSec > 0 ? payload.durationSec : asset.durationSec
+
+  const hit = await db.query.aiGradeCache.findFirst({ where: and(eq(aiGradeCache.itemId, payload.itemId), eq(aiGradeCache.answerHash, hash)) })
+  if (hit) {
+    const post = postprocessAiGrade(hit.result, item.score)
+    if (post.ok) {
+      const oral = cachedOralMeta(hit.result, { mediaId: asset.id, mediaKind: asset.kind, durationSec })
+      const applied = await applyGradeToResponse(db, resp.id, item, post.result, post.needsReview, {
+        source: 'cache',
+        model: hit.model,
+        mode: payload.mode,
+        expectMediaId: asset.id,
+        oral,
+      })
+      await recomputeAttemptScore(db, payload.attemptId)
+      await finishJob(db, job, 'done', { result: { cached: true, applied } })
+      return 'done'
+    }
+  }
+
+  let transcript = typeof payload.answer === 'string' ? payload.answer.trim() : ''
+  let perceptionModel: string | undefined
+
+  try {
+    // 第一阶段(感知 / 语音转写):无预转写文本时调用 OpenAI 兼容 /audio/transcriptions。
+    if (!transcript) {
+      if (!transcriber || !models.perceptionModel) {
+        await markNeedsReview(db, resp.id, 'perception_not_configured', null, { mediaId: asset.id, mediaKind: asset.kind, durationSec })
+        await recomputeAttemptScore(db, payload.attemptId)
+        await finishJob(db, job, 'failed', { error: 'perception_not_configured' })
+        return 'failed'
+      }
+      const bytes = await readMediaBytes(asset.storageKey)
+      if (!bytes) {
+        await markNeedsReview(db, resp.id, 'media_missing', null, { mediaId: asset.id, mediaKind: asset.kind, durationSec })
+        await finishJob(db, job, 'failed', { error: 'media_missing' })
+        return 'failed'
+      }
+      const filename = asset.storageKey.split('/').pop() ?? `recording.${asset.kind === 'video' ? 'mp4' : 'webm'}`
+      const hintPrompt = item.type === 'oral_read' ? item.content.prompt : item.content.topic
+      const tr = await transcriber({
+        model: models.perceptionModel,
+        bytes: new Uint8Array(bytes),
+        mimeType: asset.mimeType,
+        filename,
+        prompt: hintPrompt,
+      })
+      transcript = tr.text.trim()
+      perceptionModel = tr.model
+      if (tr.durationSec && tr.durationSec > 0) durationSec = tr.durationSec
+    }
+
+    if (!transcript) {
+      await markNeedsReview(db, resp.id, 'empty_transcript', null, { mediaId: asset.id, mediaKind: asset.kind, durationSec })
+      await recomputeAttemptScore(db, payload.attemptId)
+      await finishJob(db, job, 'failed', { error: 'empty_transcript' })
+      return 'failed'
+    }
+
+    // 第二阶段(评判):词匹配率 / 语速由纯函数预计算,再交 LLM 按分维度细则给分。
+    if (!ai) {
+      await markNeedsReview(db, resp.id, 'ai_not_configured', null, { transcript, mediaId: asset.id, mediaKind: asset.kind, durationSec, perceptionModel })
+      await recomputeAttemptScore(db, payload.attemptId)
+      await finishJob(db, job, 'failed', { error: 'ai_not_configured' })
+      return 'failed'
+    }
+
+    const suspicious = looksLikeInjection(transcript)
+    const wpm = wordsPerMinute(transcript, durationSec)
+    const acc = item.type === 'oral_read' ? wordAccuracy(item.answer.reference, transcript) : null
+    const out = await ai({
+      model: models.gradingModel,
+      system: loadPrompt(promptName),
+      user: buildGradeUser(item, transcript, {
+        oral: {
+          durationSec,
+          wpm,
+          ...(acc ? { accuracy: acc.accuracy, missingWords: acc.missingWords, extraWords: acc.extraWords } : {}),
+        },
+      }),
+      maxTokens: 900,
+    })
+    const post = postprocessAiGrade(extractJson(out.text), item.score)
+    if (!post.ok) throw new AiError(post.error, 'bad_response')
+    let result = applyOralDurationFloor(post.result, durationSec, item.content.minDurationSec, item.score, item.answer.rubric)
+    let needsReview = post.needsReview
+    if (suspicious) {
+      needsReview = true
+      result = { ...result, issues: [...result.issues, '转写文本含疑似对阅卷者的指令，已转老师复核'] }
+    } else {
+      await db
+        .insert(aiGradeCache)
+        .values({
+          itemId: payload.itemId,
+          answerHash: hash,
+          result: { ...result, _oral: { transcript, durationSec, wpm, ...(acc ? { wordAccuracy: acc.accuracy } : {}), ...(perceptionModel ? { perceptionModel } : {}) } },
+          model: out.model,
+        })
+        .onConflictDoNothing()
+    }
+    const oral: OralGradeMeta = {
+      transcript,
+      mediaId: asset.id,
+      mediaKind: asset.kind,
+      durationSec,
+      wpm,
+      ...(acc ? { wordAccuracy: acc.accuracy } : {}),
+      ...(perceptionModel ? { perceptionModel } : {}),
+    }
+    const applied = await applyGradeToResponse(db, resp.id, item, result, needsReview, {
+      source: 'ai',
+      model: out.model,
+      mode: payload.mode,
+      expectMediaId: asset.id,
+      oral,
+    })
+    await recomputeAttemptScore(db, payload.attemptId)
+    await finishJob(db, job, 'done', {
+      result: { grade: result, oral, needsReview, applied, suspicious, usage: out.usage, latencyMs: out.latencyMs, model: out.model },
+    })
+    console.log(
+      `[ai] oral-grade job=${job.id} item=${item.number} type=${item.type} model=${out.model} tokens=${out.usage.promptTokens}+${out.usage.completionTokens} ms=${out.latencyMs} review=${needsReview}${applied ? '' : ' superseded'}`,
+    )
+    return 'done'
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    if (isTransient(e) && job.attempts < MAX_ATTEMPTS) {
+      await finishJob(db, job, 'queued', { error: msg })
+      return 'retry'
+    }
+    await markNeedsReview(db, resp.id, msg, null, { ...(transcript ? { transcript } : {}), mediaId: asset.id, mediaKind: asset.kind, durationSec })
+    await recomputeAttemptScore(db, payload.attemptId)
+    await finishJob(db, job, 'failed', { error: msg })
+    console.warn(`[ai] oral-grade job=${job.id} failed after ${job.attempts} attempts: ${msg}`)
+    return 'failed'
+  }
+}
+
+async function runGradeJob(
+  db: Db,
+  job: AiJobRow,
+  payload: GradeJobPayload,
+  ai: AiCaller | null,
+  models: AiModels,
+  transcriber: AudioTranscriber | null = null,
+): Promise<'done' | 'failed' | 'retry'> {
+  const model = models.gradingModel
   const failScore = payload.mode === 'c2e_fallback' ? 0 : null
   const resp = await db.query.responses.findFirst({ where: eq(responses.id, payload.responseId) })
   const itemRow = await db.query.items.findFirst({ where: eq(items.id, payload.itemId) })
@@ -329,6 +624,9 @@ async function runGradeJob(db: Db, job: AiJobRow, payload: GradeJobPayload, ai: 
     if (resp) await markNeedsReview(db, resp.id, 'item_invalid')
     await finishJob(db, job, 'failed', { error: 'item_invalid' })
     return 'failed'
+  }
+  if (isOralItem(item)) {
+    return runOralGradeJob(db, job, payload, resp, item, ai, models, transcriber)
   }
   // 送评答案 = 入队快照(旧任务无快照则取当前答案);哈希与快照一致。
   const answer = typeof payload.answer === 'string' ? payload.answer : studentAnswerText(studentAnswerSchema.safeParse(resp.answer).data ?? null)
@@ -595,9 +893,15 @@ async function runGenerateJob(db: Db, job: AiJobRow, payload: GenerateJobPayload
 }
 
 /** 执行一条任务;ai 为 null 表示未配置 → 直接分流待评(不重试)。 */
-export async function runJob(db: Db, job: AiJobRow, ai: AiCaller | null, models: AiModels): Promise<'done' | 'failed' | 'retry'> {
+export async function runJob(
+  db: Db,
+  job: AiJobRow,
+  ai: AiCaller | null,
+  models: AiModels,
+  transcriber: AudioTranscriber | null = null,
+): Promise<'done' | 'failed' | 'retry'> {
   const payload = job.payload as AiJobPayload
-  if (payload.kind === 'grade') return runGradeJob(db, job, payload, ai, models.gradingModel)
+  if (payload.kind === 'grade') return runGradeJob(db, job, payload, ai, models, transcriber)
   if (payload.kind === 'parse') return runParseJob(db, job, payload, ai, models.authoringModel)
   if (payload.kind === 'generate') return runGenerateJob(db, job, payload, ai, models.authoringModel)
   return runExplainJob(db, job, payload, ai, models.authoringModel)
@@ -611,11 +915,12 @@ export async function processAiJobs(
   db: Db,
   ai: AiCaller | null,
   models: AiModels,
-  opts: { max?: number; concurrency?: number } = {},
+  opts: { max?: number; concurrency?: number; transcriber?: AudioTranscriber | null } = {},
 ): Promise<{ done: number; failed: number; retry: number }> {
   const stat = { done: 0, failed: 0, retry: 0 }
   const max = opts.max ?? 5
   const concurrency = Math.max(1, opts.concurrency ?? 4)
+  const transcriber = opts.transcriber ?? null
   const claimed: AiJobRow[] = []
   for (let i = 0; i < max; i++) {
     const job = await claimNextJob(db)
@@ -624,7 +929,7 @@ export async function processAiJobs(
   }
   const safeRun = async (job: AiJobRow) => {
     try {
-      return await runJob(db, job, ai, models)
+      return await runJob(db, job, ai, models, transcriber)
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       const status = job.attempts < MAX_ATTEMPTS ? 'queued' : 'failed'

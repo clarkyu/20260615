@@ -15,9 +15,10 @@ function answerText(type: string, answer: unknown): string {
   const a = (answer && typeof answer === 'object' ? answer : {}) as Record<string, unknown>
   const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
   if (typeof a.reference === 'string') return a.reference
+  if (typeof a.sample === 'string') return a.sample.length > 140 ? `${a.sample.slice(0, 140)}…` : a.sample
   if (Array.isArray(a.correct)) return list(a.correct).join('、')
   if (Array.isArray(a.accepted)) return list(a.accepted).join(' / ')
-  return type === 'writing' ? '(见评分要点)' : JSON.stringify(answer)
+  return type === 'writing' || type === 'speech' ? '（见评分要点）' : JSON.stringify(answer)
 }
 
 export default async function TeacherPaperPage({ params }: { params: Promise<{ id: string }> }) {

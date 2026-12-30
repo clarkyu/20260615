@@ -13,6 +13,7 @@ import { paperSchema } from '../src/lib/schema/paper'
 const DEFAULT_SEED_FILES = [
   join(import.meta.dirname, '..', 'seed', 'paper-2025-hubei-english.json'),
   join(import.meta.dirname, '..', 'seed', 'paper-2026-hubei-english.json'),
+  join(import.meta.dirname, '..', 'seed', 'paper-2026-oral-speech-demo.json'),
 ]
 
 const OFFICIAL_PAPER_IDS = new Set(['hubei-zsb-english-2025', 'hubei-zsb-english-2026'])

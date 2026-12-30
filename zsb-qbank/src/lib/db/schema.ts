@@ -195,3 +195,21 @@ export const aiGradeCache = pgTable('ai_grade_cache', {
   model: text('model').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.itemId, t.answerHash] })])
+
+// 口语 / 演讲音视频资产(Stage 2):学生录制的音频或视频元数据;实体文件落 MEDIA_DIR(或对象存储)。
+export const mediaAssets = pgTable('media_assets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  attemptId: uuid('attempt_id').notNull().references(() => attempts.id, { onDelete: 'cascade' }),
+  itemId: uuid('item_id').notNull().references(() => items.id, { onDelete: 'cascade' }),
+  kind: text('kind', { enum: ['audio', 'video'] }).notNull(),
+  mimeType: text('mime_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  durationSec: real('duration_sec').notNull().default(0),
+  sha256: text('sha256').notNull(),
+  storageKey: text('storage_key').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('media_assets_attempt_item_idx').on(t.attemptId, t.itemId),
+  index('media_assets_user_idx').on(t.userId),
+])

@@ -10,7 +10,7 @@ export async function register() {
   const { getDb } = await import('@/lib/db/client')
   const { sweepOverdueExams } = await import('@/lib/db/submit')
   const { processAiJobs } = await import('@/lib/db/ai-jobs')
-  const { getAiConfig, getDefaultAiCaller } = await import('@/lib/ai/client')
+  const { getAiConfig, getDefaultAiCaller, getDefaultAudioTranscriber } = await import('@/lib/ai/client')
 
   // 开发登录开着 = 任何人一键成教师。启动时大声说一次,别等谁翻到登录页才发现(D83)。
   const { devLoginVerdict } = await import('@/lib/auth/dev-login')
@@ -20,7 +20,11 @@ export async function register() {
 
   const cfg = getAiConfig()
   if (!cfg) console.warn('[ai] 未配置 AI_BASE_URL / AI_API_KEY / AI_MODEL_GRADING:主观题将分流为待老师评')
-  const models = { gradingModel: cfg?.gradingModel ?? '', authoringModel: cfg?.authoringModel ?? '' }
+  const models = {
+    gradingModel: cfg?.gradingModel ?? '',
+    authoringModel: cfg?.authoringModel ?? '',
+    perceptionModel: cfg?.perceptionModel,
+  }
   const batch = Number(process.env.AI_BATCH ?? '') || 8
   const concurrency = Number(process.env.AI_CONCURRENCY ?? '') || 4
 
@@ -30,7 +34,11 @@ export async function register() {
     jobsBusy = true
     void (async () => {
       try {
-        const stat = await processAiJobs(getDb(), getDefaultAiCaller(), models, { max: batch, concurrency })
+        const stat = await processAiJobs(getDb(), getDefaultAiCaller(), models, {
+          max: batch,
+          concurrency,
+          transcriber: getDefaultAudioTranscriber(),
+        })
         if (stat.done + stat.failed + stat.retry > 0) console.log(`[ai] 队列一轮:done=${stat.done} failed=${stat.failed} retry=${stat.retry}`)
       } catch (e) {
         console.error('[ai] 队列处理失败(下轮重试):', e instanceof Error ? e.message : e)

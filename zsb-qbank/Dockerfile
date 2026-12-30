@@ -37,7 +37,8 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 # pg_dump,有也不保证 ≥ 16;容器里这份恰好就是 16,和 postgres:16 服务端对齐(D69)。
 # wget 供 HEALTHCHECK 用(alpine 自带 busybox wget)。
 RUN apk add --no-cache postgresql16-client bash tini \
-  && addgroup -g 1001 -S nodejs && adduser -u 1001 -S nextjs -G nodejs
+  && addgroup -g 1001 -S nodejs && adduser -u 1001 -S nextjs -G nodejs \
+  && mkdir -p /app/data/media && chown -R nextjs:nodejs /app/data
 
 # standalone 产物 + 静态资源 + public;prompts 由 next.config 的 outputFileTracingIncludes 带入
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./

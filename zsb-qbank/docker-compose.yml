@@ -47,9 +47,11 @@ services:
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL_GRADING: ${AI_MODEL_GRADING:-}
       AI_MODEL_AUTHORING: ${AI_MODEL_AUTHORING:-}
+      AI_MODEL_PERCEPTION: ${AI_MODEL_PERCEPTION:-}
       AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-}
       AI_BATCH: ${AI_BATCH:-}
       AI_CONCURRENCY: ${AI_CONCURRENCY:-}
+      MEDIA_DIR: ${MEDIA_DIR:-/app/data/media}
       TZ: Asia/Shanghai
     ports:
       - '127.0.0.1:3000:3000'
@@ -58,6 +60,7 @@ services:
       # 首次要先建好并交给容器用户:mkdir -p backups && sudo chown 1001:1001 backups
       # —— 目录若由 docker 代建会是 root 所有,容器以 uid 1001 运行,写不进去。
       - ./backups:/app/backups
+      - ./media:/app/data/media
 
   # 迁移 / 种子跑在带 devDependencies(tsx)的构建层镜像里:运行镜像是精简的 standalone,没有 tsx。
   #   docker compose run --rm tools pnpm db:migrate

@@ -2,6 +2,7 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import type { Item, StudentAnswer } from '@/lib/schema/paper'
+import { formatDuration, summarizeMediaAnswer } from '@/lib/grading/oral'
 
 // 提示词装配(SPEC §5.3):系统提示词以文件形式放在 prompts/(教师可改文案不动代码),
 // 用户消息由代码按固定字段拼装:题型、题目、参考答案、要点、评分细则、满分、学生答案、
@@ -9,7 +10,17 @@ import type { Item, StudentAnswer } from '@/lib/schema/paper'
 
 export const PROMPT_VERSION = 'v2'
 
-export type PromptName = 'grade-short-answer' | 'grade-translate-e2c' | 'grade-writing' | 'grade-c2e-fallback' | 'explain-item' | 'parse-paper' | 'generate-variants' | 'generate-distractors'
+export type PromptName =
+  | 'grade-short-answer'
+  | 'grade-translate-e2c'
+  | 'grade-writing'
+  | 'grade-c2e-fallback'
+  | 'grade-oral-read'
+  | 'grade-speech'
+  | 'explain-item'
+  | 'parse-paper'
+  | 'generate-variants'
+  | 'generate-distractors'
 
 const cache = new Map<PromptName, string>()
 
@@ -32,6 +43,10 @@ export function gradePromptFor(item: Item): PromptName | null {
       return 'grade-writing'
     case 'translate_c2e_fill':
       return 'grade-c2e-fallback'
+    case 'oral_read':
+      return 'grade-oral-read'
+    case 'speech':
+      return 'grade-speech'
     default:
       return null
   }
@@ -41,6 +56,7 @@ export function studentAnswerText(answer: StudentAnswer | null | undefined): str
   if (!answer) return ''
   if (answer.type === 'text') return answer.value
   if (answer.type === 'choice') return answer.keys.join(',')
+  if (answer.type === 'media') return answer.transcript?.trim() || summarizeMediaAnswer(answer)
   return answer.chunkIndexes.join(',')
 }
 
@@ -56,8 +72,22 @@ export function wrapStudentAnswer(text: string): string {
   return `<student_answer>\n${clean === '' ? '(空)' : clean}\n</student_answer>`
 }
 
+export interface OralPromptMetrics {
+  durationSec?: number
+  wpm?: number
+  accuracy?: number
+  missingWords?: string[]
+  extraWords?: string[]
+}
+
+const ORAL_MODE_LABEL = { read_aloud: '朗读', recite: '背诵', shadow: '跟读模仿' } as const
+
 /** 评分用户消息(字段顺序固定,便于教师核对与缓存稳定)。 */
-export function buildGradeUser(item: Item, studentAnswer: string, ctx: { stimulus?: string | null; words?: number } = {}): string {
+export function buildGradeUser(
+  item: Item,
+  studentAnswer: string,
+  ctx: { stimulus?: string | null; words?: number; oral?: OralPromptMetrics } = {},
+): string {
   const parts: string[] = []
   switch (item.type) {
     case 'short_answer':
@@ -94,6 +124,31 @@ export function buildGradeUser(item: Item, studentAnswer: string, ctx: { stimulu
       if (item.content.hint) parts.push(line('提示词', item.content.hint))
       parts.push(line('词数上限', item.content.maxWords))
       parts.push(line('参考答案列表', item.answer.accepted.join(' / ')))
+      break
+    case 'oral_read':
+      parts.push(line('题型', `口语${ORAL_MODE_LABEL[item.content.mode]}`))
+      parts.push(line('任务要求', item.content.prompt))
+      parts.push(line('建议时长(秒)', `${item.content.minDurationSec}–${item.content.maxDurationSec}`))
+      parts.push(block('参考原文', item.answer.reference))
+      if (item.answer.keyPoints.length) parts.push(line('核心要点', item.answer.keyPoints.join(' | ')))
+      parts.push(block('评分细则', item.answer.rubric.map((r) => `- ${r.name}(${r.maxScore} 分):${r.desc}`).join('\n')))
+      if (ctx.oral?.durationSec !== undefined) parts.push(line('学生实测时长', `${Math.round(ctx.oral.durationSec)} 秒(${formatDuration(ctx.oral.durationSec)})`))
+      if (ctx.oral?.wpm) parts.push(line('估计语速(WPM)', ctx.oral.wpm))
+      if (ctx.oral?.accuracy !== undefined) parts.push(line('词匹配率(LCS)', `${Math.round(ctx.oral.accuracy * 100)}%`))
+      if (ctx.oral?.missingWords?.length) parts.push(line('疑似漏读词', ctx.oral.missingWords.join(', ')))
+      if (ctx.oral?.extraWords?.length) parts.push(line('疑似多读/误读词', ctx.oral.extraWords.join(', ')))
+      break
+    case 'speech':
+      parts.push(line('题型', '口语演讲'))
+      parts.push(line('演讲主题', item.content.topic))
+      parts.push(line('任务要求', item.content.prompt))
+      if (item.content.requirements.length) parts.push(line('表达要点', item.content.requirements.join(' | ')))
+      parts.push(line('建议时长(秒)', `${item.content.minDurationSec}–${item.content.maxDurationSec}`))
+      parts.push(block('参考示范稿', item.answer.sample))
+      if (item.answer.keyPoints.length) parts.push(line('核心要点', item.answer.keyPoints.join(' | ')))
+      parts.push(block('评分细则', item.answer.rubric.map((r) => `- ${r.name}(${r.maxScore} 分):${r.desc}`).join('\n')))
+      if (ctx.oral?.durationSec !== undefined) parts.push(line('学生实测时长', `${Math.round(ctx.oral.durationSec)} 秒(${formatDuration(ctx.oral.durationSec)})`))
+      if (ctx.oral?.wpm) parts.push(line('估计语速(WPM)', ctx.oral.wpm))
       break
     default:
       throw new Error(`题型 ${item.type} 不走 AI 评分`)

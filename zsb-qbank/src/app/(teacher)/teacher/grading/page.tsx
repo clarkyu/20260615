@@ -14,12 +14,15 @@ const pick = (v: string | undefined) => (v && UUID.test(v) ? v : undefined)
 function refText(type: string, answer: unknown): { reference: string; keyPoints: string[]; rubric: string } {
   const a = (answer && typeof answer === 'object' ? answer : {}) as Record<string, unknown>
   const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
-  if (typeof a.reference === 'string') {
-    const rubric = Array.isArray(a.rubric) ? (a.rubric as Array<{ name?: string; maxScore?: number; desc?: string }>).map((d) => `${d.name ?? ''} ${d.maxScore ?? ''} 分：${d.desc ?? ''}`).join('；') : typeof a.rubric === 'string' ? a.rubric : ''
-    return { reference: a.reference, keyPoints: list(a.keyPoints), rubric }
-  }
+  const rubric = Array.isArray(a.rubric)
+    ? (a.rubric as Array<{ name?: string; maxScore?: number; desc?: string }>).map((d) => `${d.name ?? ''} ${d.maxScore ?? ''} 分：${d.desc ?? ''}`).join('；')
+    : typeof a.rubric === 'string'
+      ? a.rubric
+      : ''
+  if (typeof a.reference === 'string') return { reference: a.reference, keyPoints: list(a.keyPoints), rubric }
+  if (typeof a.sample === 'string') return { reference: a.sample, keyPoints: list(a.keyPoints), rubric }
   if (Array.isArray(a.accepted)) return { reference: list(a.accepted).join(' / '), keyPoints: [], rubric: type === 'translate_c2e_fill' ? '词表未命中，AI 兜底判可接受与否' : '' }
-  return { reference: '', keyPoints: [], rubric: '' }
+  return { reference: '', keyPoints: list(a.keyPoints), rubric }
 }
 
 // 批改队列(SPEC §8):筛选任务 / 小题 / 范围;同一小题批量浏览时按相似度排序;每行改分或确认。
@@ -34,7 +37,7 @@ export default async function TeacherGrading({ searchParams }: { searchParams: P
   }
   const db = getDb()
   let rows = await gradingQueue(db, userId, filter)
-  if (filter.itemId) rows = orderBySimilarity(rows, (r) => r.answerText)
+  if (filter.itemId) rows = orderBySimilarity(rows, (r) => r.ai?.transcript || r.answerText)
   const facets = await queueFacets(db, userId, filter.scope)
   const qs = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams()
@@ -131,6 +134,7 @@ export default async function TeacherGrading({ searchParams }: { searchParams: P
                       attemptId: r.attemptId,
                       submittedAt: r.submittedAt?.toISOString() ?? null,
                       answerText: r.answerText,
+                      media: r.media,
                       fullScore: r.item.score,
                       score: r.score,
                       gradeSource: r.gradeSource,

@@ -21,6 +21,8 @@ export interface QueueFilter {
   limit?: number
 }
 
+const SUBJECTIVE_TYPES = ['short_answer', 'translate_e2c', 'writing', 'translate_c2e_fill', 'oral_read', 'speech'] as const
+
 export interface QueueRow {
   responseId: string
   attemptId: string
@@ -31,11 +33,22 @@ export interface QueueRow {
   attemptStatus: string
   item: { id: string; number: number; type: string; score: number; content: unknown; answer: unknown; explanation: string | null; paperId: string }
   answerText: string
+  media: { id: string; kind: 'audio' | 'video'; durationSec: number } | null
   score: number | null
   gradeSource: string | null
   needsReview: boolean
   feedback: string | null
-  ai: { score?: number; confidence?: number; keyPointsHit?: string[]; issues?: string[]; error?: string } | null
+  ai: {
+    score?: number
+    confidence?: number
+    keyPointsHit?: string[]
+    issues?: string[]
+    error?: string
+    transcript?: string
+    wordAccuracy?: number
+    wpm?: number
+    durationSec?: number
+  } | null
   teacher: { score: number; at: string; confirmed: boolean } | null
 }
 
@@ -51,7 +64,7 @@ export async function gradingQueue(db: Db, teacherId: string, f: QueueFilter = {
   const limit = Math.min(Math.max(f.limit ?? QUEUE_LIMIT_DEFAULT, 1), 1000)
   const conds = [ownedCondition(teacherId), sql`${attempts.status} <> 'in_progress'`]
   if (scope === 'needs_review') conds.push(eq(responses.needsReview, true))
-  else conds.push(inArray(items.type, ['short_answer', 'translate_e2c', 'writing', 'translate_c2e_fill']))
+  else conds.push(inArray(items.type, [...SUBJECTIVE_TYPES]))
   if (f.assignmentId) conds.push(eq(attempts.assignmentId, f.assignmentId))
   if (f.itemId) conds.push(eq(responses.itemId, f.itemId))
   if (f.attemptId) conds.push(eq(attempts.id, f.attemptId))
@@ -68,6 +81,8 @@ export async function gradingQueue(db: Db, teacherId: string, f: QueueFilter = {
     .limit(limit)
   return rows.map(({ r, it, t, studentName, assignmentTitle }) => {
     const detail = (r.gradeDetail ?? {}) as { ai?: QueueRow['ai']; teacher?: QueueRow['teacher'] }
+    const parsedAns = studentAnswerSchema.safeParse(r.answer).data ?? null
+    const media = parsedAns?.type === 'media' ? { id: parsedAns.mediaId, kind: parsedAns.mediaKind, durationSec: parsedAns.durationSec } : null
     return {
       responseId: r.id,
       attemptId: t.id,
@@ -77,7 +92,8 @@ export async function gradingQueue(db: Db, teacherId: string, f: QueueFilter = {
       submittedAt: t.submittedAt,
       attemptStatus: t.status,
       item: { id: it.id, number: it.number, type: it.type, score: it.score, content: it.content, answer: it.answer, explanation: it.explanation, paperId: it.paperId },
-      answerText: studentAnswerText(studentAnswerSchema.safeParse(r.answer).data ?? null),
+      answerText: studentAnswerText(parsedAns),
+      media,
       score: r.score,
       gradeSource: r.gradeSource,
       needsReview: r.needsReview,
@@ -104,7 +120,7 @@ export async function queueFacets(db: Db, teacherId: string, scope: QueueFilter[
     .where(
       and(
         ownedCondition(teacherId),
-        scope === 'needs_review' ? eq(responses.needsReview, true) : inArray(items.type, ['short_answer', 'translate_e2c', 'writing', 'translate_c2e_fill']),
+        scope === 'needs_review' ? eq(responses.needsReview, true) : inArray(items.type, [...SUBJECTIVE_TYPES]),
         sql`${attempts.status} <> 'in_progress'`,
       ),
     )
