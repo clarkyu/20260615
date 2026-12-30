@@ -354,7 +354,7 @@ export function OralItem({ item }: { item: PlayItem }) {
         ) : null}
       </div>
 
-      {g ? <FeedbackCard {...g} /> : null}
+      {g ? <FeedbackCard {...g} oralRead={!isSpeech} /> : null}
     </div>
   )
 }

@@ -37,6 +37,14 @@ export default async function TrainPage({ searchParams }: { searchParams: Promis
   const db = getDb()
   const userId = await ensureUser(db, session.user)
   const stats = await myStats(db, userId)
+  const typeRows = await db
+    .select({ type: items.type, n: sql<number>`count(*)::int` })
+    .from(items)
+    .where(and(eq(items.status, 'approved'), inArray(items.type, [...TRAINABLE_TYPES])))
+    .groupBy(items.type)
+  const availableTypes = TRAINABLE_TYPES.filter((ty) => typeRows.some((r) => r.type === ty && r.n > 0))
+  const shownTypes = availableTypes.length > 0 ? availableTypes : TRAINABLE_TYPES.slice(0, 3)
+
   // 可选知识点:已审核可训练小题里出现最多的前 24 个标签
   const tagRows = await db
     .select({ tag: sql<string>`t.tag`, n: sql<number>`count(*)::int` })
@@ -86,10 +94,10 @@ export default async function TrainPage({ searchParams }: { searchParams: Promis
 
       <section className="rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800">
         <p className="font-medium">专项训练</p>
-        <p className="mt-1 text-sm text-neutral-500">按题型或知识点抽题，只给所在句，不用看整篇。</p>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          {TRAINABLE_TYPES.map((ty) => (
-            <Link key={ty} href={`/train?mode=targeted&type=${ty}`} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-blue-600 text-blue-700 dark:text-blue-300">
+        <p className="mt-1 text-sm text-neutral-500">按题型或知识点抽题，只给所在句或题干，不用看整篇。</p>
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {shownTypes.map((ty) => (
+            <Link key={ty} href={`/train?mode=targeted&type=${ty}`} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-blue-600 px-2 text-blue-700 dark:text-blue-300">
               {ITEM_TYPE_LABEL[ty] ?? ty}
             </Link>
           ))}

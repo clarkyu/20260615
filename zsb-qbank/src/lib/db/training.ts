@@ -13,7 +13,7 @@ import { sentenceAround } from '@/lib/import/rules'
 // 训练作答只存服务端(§6「保存:服务端」):每人每天一份 mode=training 的 attempt,responses 记最新一次作答。
 // 只抽 status=approved 的小题(AI 变式草稿不经审核不会被抽到)。
 
-export const TRAINABLE_TYPES = ['fill', 'translate_c2e_fill', 'reorder'] as const
+export const TRAINABLE_TYPES = ['fill', 'translate_c2e_fill', 'reorder', 'single_choice', 'multi_choice', 'true_false'] as const
 export const DAILY_NEW_TARGET = 10
 export const DAILY_REVIEW_CAP = 20
 

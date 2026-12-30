@@ -134,6 +134,7 @@ export default async function TeacherGrading({ searchParams }: { searchParams: P
                       attemptId: r.attemptId,
                       submittedAt: r.submittedAt?.toISOString() ?? null,
                       answerText: r.answerText,
+                      referenceText: it.type === 'oral_read' ? ref.reference || null : null,
                       media: r.media,
                       fullScore: r.item.score,
                       score: r.score,

@@ -44,9 +44,19 @@ function Frame({ text, value, active }: { text: string; value: string; active: b
   )
 }
 
+const TRAIN_TYPE_LABEL: Record<string, string> = {
+  fill: '填词',
+  translate_c2e_fill: '汉译英',
+  reorder: '连词成句',
+  single_choice: '单选',
+  multi_choice: '多选',
+  true_false: '判断',
+}
+
 export function TrainItem({ item, disabled, onSubmit }: { item: TrainItemData; disabled: boolean; onSubmit: (a: StudentAnswer) => void }) {
   const [text, setText] = useState('')
   const [picked, setPicked] = useState<number[]>([])
+  const [chosenKeys, setChosenKeys] = useState<string[]>([])
   const [expanded, setExpanded] = useState(false)
   const chunks = useMemo(() => (Array.isArray(item.content.chunks) ? (item.content.chunks as string[]) : []), [item.content])
   const sc = item.scaffold
@@ -55,7 +65,7 @@ export function TrainItem({ item, disabled, onSubmit }: { item: TrainItemData; d
   const header = (
     <div className="flex items-center justify-between text-xs text-neutral-500">
       <span>
-        {item.type === 'fill' ? '填词' : item.type === 'translate_c2e_fill' ? '汉译英' : '连词成句'}
+        {TRAIN_TYPE_LABEL[item.type] ?? item.type}
         {item.paperTitle ? ` · ${item.paperTitle.replace(/普通专升本|《大学英语》|真题/g, '').trim()}` : ''}
         {item.review ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-amber-800 dark:bg-amber-900 dark:text-amber-200">复习</span> : null}
       </span>
@@ -76,6 +86,65 @@ export function TrainItem({ item, disabled, onSubmit }: { item: TrainItemData; d
       {item.group.frame ? <p className={item.group.stimulus?.body ? 'mt-3 border-t border-neutral-200 pt-3 dark:border-neutral-700' : ''}>{item.group.frame.replace(/\{\{(\d+)\}\}/g, '(__$1__)')}</p> : null}
     </div>
   ) : null
+
+  if (item.type === 'single_choice' || item.type === 'multi_choice' || item.type === 'true_false') {
+    const isMulti = item.type === 'multi_choice'
+    const rawOpts = Array.isArray(item.content.options) ? (item.content.options as Array<{ key?: string; text?: string }>) : []
+    const options =
+      item.type === 'true_false'
+        ? [
+            { key: 'T', text: '正确（True）' },
+            { key: 'F', text: '错误（False）' },
+          ]
+        : rawOpts.map((o) => ({ key: String(o.key ?? ''), text: String(o.text ?? '') })).filter((o) => o.key)
+    const toggle = (key: string) => {
+      if (disabled) return
+      if (!isMulti) {
+        onSubmit({ type: 'choice', keys: [key] })
+        return
+      }
+      setChosenKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key].sort()))
+    }
+    return (
+      <div className="rounded-2xl border border-neutral-200 p-3 dark:border-neutral-800">
+        {header}
+        <p className="mt-2 whitespace-pre-wrap text-[17px] leading-relaxed">{str(item.content.stem)}</p>
+        {expandButton}
+        {fullView}
+        <div className="mt-3 flex flex-col gap-2">
+          {options.map((opt) => {
+            const active = chosenKeys.includes(opt.key)
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                disabled={disabled}
+                onClick={() => toggle(opt.key)}
+                className={`flex min-h-12 items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left text-[16px] disabled:opacity-60 ${
+                  active ? 'border-blue-600 bg-blue-50 text-blue-900 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-100' : 'border-neutral-300 dark:border-neutral-700'
+                }`}
+              >
+                <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current text-xs font-semibold">{opt.key}</span>
+                <span className="leading-snug">{opt.text}</span>
+              </button>
+            )
+          })}
+        </div>
+        {isMulti ? (
+          <div className="mt-3 flex justify-end">
+            <button
+              type="button"
+              disabled={disabled || chosenKeys.length === 0}
+              onClick={() => onSubmit({ type: 'choice', keys: chosenKeys })}
+              className="min-h-11 rounded-xl bg-blue-600 px-5 font-medium text-white disabled:opacity-60"
+            >
+              提交
+            </button>
+          </div>
+        ) : null}
+      </div>
+    )
+  }
 
   if (item.type === 'reorder') {
     const remaining = chunks.map((_, i) => i).filter((i) => !picked.includes(i))

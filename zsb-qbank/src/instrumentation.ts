@@ -65,4 +65,28 @@ export async function register() {
     })()
   }, 60_000)
   sweepTimer.unref?.()
+
+  const { mediaRetentionDays, sweepExpiredMediaAssets } = await import('@/lib/media/retention')
+  const retentionDays = mediaRetentionDays()
+  if (retentionDays) {
+    let mediaBusy = false
+    const mediaTimer = setInterval(() => {
+      if (mediaBusy) return
+      mediaBusy = true
+      void (async () => {
+        try {
+          const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000)
+          const res = await sweepExpiredMediaAssets(getDb(), { cutoff })
+          if (res.deleted > 0 || res.errors > 0) {
+            console.log(`[media] 留存清理:deleted=${res.deleted} skippedPending=${res.skippedPending} errors=${res.errors}`)
+          }
+        } catch (e) {
+          console.error('[media] 留存清理失败:', e instanceof Error ? e.message : e)
+        } finally {
+          mediaBusy = false
+        }
+      })()
+    }, 6 * 60 * 60 * 1000)
+    mediaTimer.unref?.()
+  }
 }

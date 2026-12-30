@@ -40,7 +40,25 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
   const savedByItem = new Map<string, SavedGrade>(savedRows.map((r) => [r.itemId, { score: r.score, verdict: (r.gradeDetail as { verdict?: string } | null)?.verdict ?? null }]))
   const answerByItem = new Map(savedRows.map((r) => [r.itemId, r.answer]))
   const feedbackByItem = new Map(savedRows.map((r) => [r.itemId, r.feedback]))
-  const transcriptByItem = new Map(savedRows.map((r) => [r.itemId, (r.gradeDetail as { ai?: { transcript?: string } } | null)?.ai?.transcript ?? null]))
+  const aiOralByItem = new Map(
+    savedRows.map((r) => {
+      const ai = (r.gradeDetail as { ai?: { transcript?: string; wordAccuracy?: number; wpm?: number } } | null)?.ai
+      return [
+        r.itemId,
+        {
+          transcript: typeof ai?.transcript === 'string' ? ai.transcript : null,
+          wordAccuracy: typeof ai?.wordAccuracy === 'number' ? ai.wordAccuracy : null,
+          wpm: typeof ai?.wpm === 'number' ? ai.wpm : null,
+        },
+      ] as const
+    }),
+  )
+  const itemTypeById = new Map<string, string>()
+  for (const s of paper.sections) {
+    for (const g of s.groups) {
+      for (const it of g.items) itemTypeById.set(it.id, it.type)
+    }
+  }
 
   // 考试未发布(§9.4):主观题只显示待评、不计总分,AI 评语一律不下发(评语会点出漏答要点)。
   // 任务的 settings.showExplanation=false 时,即使发布也不带解析(参考答案仍给,§8)。
@@ -98,13 +116,19 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
       score: s.score,
       fullScore: s.fullScore,
       pending: s.pending,
-      items: s.items.map((r) => ({
-        ...r,
-        answer: answerByItem.get(r.itemId) ?? null,
-        feedback: reveal ? (feedbackByItem.get(r.itemId) ?? null) : null,
-        transcript: reveal ? (transcriptByItem.get(r.itemId) ?? null) : null,
-        ...(reveal ? (detailByItem.get(r.itemId) ?? { accepted: [], explanation: null }) : {}),
-      })),
+      items: s.items.map((r) => {
+        const oral = aiOralByItem.get(r.itemId)
+        return {
+          ...r,
+          itemType: itemTypeById.get(r.itemId) ?? null,
+          answer: answerByItem.get(r.itemId) ?? null,
+          feedback: reveal ? (feedbackByItem.get(r.itemId) ?? null) : null,
+          transcript: reveal ? (oral?.transcript ?? null) : null,
+          wordAccuracy: reveal ? (oral?.wordAccuracy ?? null) : null,
+          wpm: reveal ? (oral?.wpm ?? null) : null,
+          ...(reveal ? (detailByItem.get(r.itemId) ?? { accepted: [], explanation: null }) : {}),
+        }
+      }),
     })),
   })
 }
