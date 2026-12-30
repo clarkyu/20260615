@@ -186,6 +186,11 @@ export function stripAnswers(paper: Paper): ClientPaper {
           const rest: Record<string, unknown> = { ...it }
           delete rest.answer
           delete rest.explanation
+          if (rest.content && typeof rest.content === 'object' && 'distractors' in rest.content) {
+            const content = { ...(rest.content as Record<string, unknown>) }
+            delete content.distractors
+            rest.content = content
+          }
           return rest as unknown as ClientItem
         }),
       })),

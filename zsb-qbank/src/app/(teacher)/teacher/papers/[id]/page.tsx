@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm'
 import { papers } from '@/lib/db/schema'
 import { assemblePaper } from '@/lib/db/queries'
 import { ITEM_TYPE_LABEL, itemPreview } from '@/lib/teacher/item-preview'
-import { DraftItemActions, ItemTools } from '@/components/teacher/ItemTools'
+import { BatchDistractors, DraftItemActions, ItemTools } from '@/components/teacher/ItemTools'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,6 +27,17 @@ export default async function TeacherPaperPage({ params }: { params: Promise<{ i
   const paper = await assemblePaper(db, id, { includeDrafts: true })
   if (!paper) notFound()
   const drafts = paper.sections.flatMap((s) => s.groups.flatMap((g) => g.items.filter((it) => it.status === 'draft').map((it) => ({ ...it, sectionTitle: s.title }))))
+  const scaffoldable = paper.sections.flatMap((s) =>
+    s.groups.flatMap((g) =>
+      g.items
+        .filter((it) => it.status !== 'draft' && (it.type === 'fill' || it.type === 'translate_c2e_fill'))
+        .map((it) => {
+          const ds = (it.content as { distractors?: unknown }).distractors
+          const count = Array.isArray(ds) ? ds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).length : 0
+          return { id: it.id, number: it.number, hasDistractors: count >= 2 }
+        }),
+    ),
+  )
   const meta = await db.query.papers.findFirst({ where: eq(papers.id, id), columns: { answerKeyNote: true, status: true } })
   const nItems = paper.sections.reduce((n, s) => n + s.groups.reduce((m, g) => m + g.items.filter((it) => it.status !== 'draft').length, 0), 0)
   return (
@@ -44,6 +55,7 @@ export default async function TeacherPaperPage({ params }: { params: Promise<{ i
       </div>
       <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">本页含参考答案与解析，仅教师可见；请勿投屏给学生。</p>
       {meta?.answerKeyNote ? <p className="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">{meta.answerKeyNote}</p> : null}
+      <BatchDistractors items={scaffoldable} />
       {paper.sections.map((s) => (
         <section key={s.id} className="mt-6 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
           <h2 className="text-lg font-semibold">

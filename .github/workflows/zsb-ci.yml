@@ -70,14 +70,6 @@ jobs:
           pnpm start:standalone &
           for i in $(seq 1 30); do curl -sf http://localhost:3000/api/health && break; sleep 1; done
           pnpm test:e2e
-      # 恢复演练(SPEC §10 M7 验收「备份脚本可恢复到空库」)。
-      # 放在 e2e 之后:这时库里才有作答与判分结果,演练才盖得到 attempts / responses
-      # 这些真正要命的表 —— 只有种子数据的话,它们是空的,比对等于没比。
-      # 跑的是真正的 backup.sh / restore.sh,建临时库比对完再删,不碰 CI 的源库。
-      - name: 恢复演练(备份真能救回来)
-        run: |
-          pg_dump --version
-          ./scripts/verify-restore.sh
       # 真构建生产镜像并把它跑起来(SPEC §9.6)。
       # 2026-09-17 之前 CI 从没构建过 Dockerfile,结果它**坏了都没人知道**:
       # 浮动的 node:22-alpine 滚到 Alpine 3.24 后 postgresql16-client 已不存在,apk 直接失败;
@@ -97,4 +89,15 @@ jobs:
           # 运维脚本在镜像里真能跑吗(bash + pg 工具都得在,少 bash 就是 can't execute 'bash')
           docker exec -e BACKUP_DIR=/tmp/bk zsb-app ./scripts/backup.sh
           docker logs zsb-app | tail -5
-          docker rm -f zsb-app
+      # 恢复演练(SPEC §10 M7 验收「备份脚本可恢复到空库」)。
+      # 放在 e2e 之后:这时库里才有作答与判分结果,演练才盖得到 attempts / responses
+      # 这些真正要命的表 —— 只有种子数据的话,它们是空的,比对等于没比。
+      # 在生产镜像(zsb-app,含与 postgres:16 对齐的 postgresql16-client,见 D69)内跑真正的
+      # backup.sh / restore.sh,避免 ubuntu-latest 宿主机滚动升级到 pg_dump 18 后导出 PG16 不识别的参数。
+      - name: 恢复演练(备份真能救回来)
+        run: |
+          docker exec zsb-app pg_dump --version
+          docker exec zsb-app ./scripts/verify-restore.sh
+      - name: 清理生产镜像容器
+        if: always()
+        run: docker rm -f zsb-app || true
