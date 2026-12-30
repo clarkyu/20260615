@@ -29,14 +29,19 @@ export default async function TeacherPapers() {
     .orderBy(asc(papers.year), asc(papers.title))
   return (
     <main>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold">试卷</h1>
           <p className="mt-1 text-sm text-neutral-500">学生在「自由练习」里只看得到「已发布」的试卷；任务作答不受此限。</p>
         </div>
-        <Link href="/teacher/import" className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white">
-          导入 Word 试卷
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/teacher/papers/new" className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white">
+            新建口语 / 作业包
+          </Link>
+          <Link href="/teacher/import" className="rounded-xl border border-neutral-300 bg-white px-4 py-2 text-sm font-medium dark:border-neutral-700 dark:bg-neutral-900">
+            导入 Word 试卷
+          </Link>
+        </div>
       </div>
       <div className="mt-4 overflow-x-auto rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
         <table className="w-full border-collapse text-sm">

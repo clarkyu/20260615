@@ -45,6 +45,10 @@ export default async function TeacherClasses() {
                     成员
                   </Link>
                   <span className="mx-2 text-neutral-300">|</span>
+                  <Link href={`/teacher/classes/${c.id}/gradebook`} className="text-blue-600 hover:underline">
+                    成绩册
+                  </Link>
+                  <span className="mx-2 text-neutral-300">|</span>
                   <Link href={`/teacher/assignments?classId=${c.id}`} className="text-blue-600 hover:underline">
                     发布任务
                   </Link>
