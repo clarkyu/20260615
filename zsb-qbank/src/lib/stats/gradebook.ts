@@ -24,11 +24,24 @@ export interface GradebookCellInput {
   pending: boolean
 }
 
+export const CLASS_PERF_ID = '__class_perf__'
+
+export interface GradebookClassPerfInput {
+  /** 列标题,默认「课堂表现」 */
+  label?: string
+  /** 权重(非负整数;设为 0 即仅展示不计入总评) */
+  weight: number
+  /** userId -> 百分制分数(0–100) */
+  scoresByUserId: Record<string, number | null | undefined>
+}
+
 export interface GradebookOptions {
   /** assignmentId -> 权重(非负整数;未传时按默认均分权重) */
   weights?: Record<string, number>
   /** true:缺交计 0 分(默认);false:仅对已交且有效权重任务重归一 */
   missingZero?: boolean
+  /** 可选:外部导入的课堂表现分(雨课堂 / 超星 / Excel),作为 100 分制列纳入加权总评与 CSV 导出 */
+  classPerf?: GradebookClassPerfInput | null
 }
 
 export interface GradebookCell {
@@ -148,12 +161,38 @@ export function computeClassGradebook(
 ): ClassGradebook {
   const missingZero = opts.missingZero ?? true
   const defaults = defaultEqualWeights(assignments.map((a) => a.id))
+  const effectiveAssignments: GradebookAssignmentInput[] = [...assignments]
   const weights: Record<string, number> = {}
   for (const a of assignments) {
     const w = opts.weights?.[a.id]
     weights[a.id] = typeof w === 'number' && Number.isFinite(w) && w >= 0 ? Math.round(w) : (defaults[a.id] ?? 0)
   }
-  const activeAssignments = assignments.filter((a) => (weights[a.id] ?? 0) > 0)
+
+  let effectiveCellMap = cellMap
+  if (opts.classPerf) {
+    const cpWeight = Number.isFinite(opts.classPerf.weight) && opts.classPerf.weight >= 0 ? Math.round(opts.classPerf.weight) : 0
+    effectiveAssignments.push({
+      id: CLASS_PERF_ID,
+      title: opts.classPerf.label?.trim() || '课堂表现',
+      mode: 'classroom',
+      fullScore: 100,
+      createdAt: '',
+    })
+    weights[CLASS_PERF_ID] = cpWeight
+    effectiveCellMap = { ...cellMap }
+    for (const st of students) {
+      const rawScore = opts.classPerf.scoresByUserId[st.userId]
+      if (typeof rawScore === 'number' && Number.isFinite(rawScore)) {
+        effectiveCellMap[`${st.userId}|${CLASS_PERF_ID}`] = {
+          status: 'graded',
+          score: round1(Math.min(100, Math.max(0, rawScore))),
+          pending: false,
+        }
+      }
+    }
+  }
+
+  const activeAssignments = effectiveAssignments.filter((a) => (weights[a.id] ?? 0) > 0)
   const totalWeight = activeAssignments.reduce((s, a) => s + (weights[a.id] ?? 0), 0)
 
   const rows: GradebookStudentRow[] = students.map((st) => {
@@ -163,8 +202,8 @@ export function computeClassGradebook(
     let weightedSum = 0
     let effectiveWeight = 0
 
-    const cells: GradebookCell[] = assignments.map((a) => {
-      const raw = cellMap[`${st.userId}|${a.id}`]
+    const cells: GradebookCell[] = effectiveAssignments.map((a) => {
+      const raw = effectiveCellMap[`${st.userId}|${a.id}`]
       const status = raw?.status ?? 'not_started'
       const isSubmitted = SUBMITTED.has(status)
       const score = isSubmitted && typeof raw?.score === 'number' ? raw.score : null
@@ -221,7 +260,7 @@ export function computeClassGradebook(
     }
   })
 
-  const assignmentSummaries: GradebookAssignmentSummary[] = assignments.map((a, ai) => {
+  const assignmentSummaries: GradebookAssignmentSummary[] = effectiveAssignments.map((a, ai) => {
     const submittedScores: number[] = []
     const submittedPcts: number[] = []
     let subCount = 0
@@ -302,7 +341,7 @@ export function gradebookToCsvRows(gb: ClassGradebook): unknown[][] {
       s.band,
       `${s.submittedCount} / ${activeCount}`,
       ...s.cells.map((c) => {
-        if (!SUBMITTED.has(c.status)) return '未交'
+        if (!SUBMITTED.has(c.status)) return c.assignmentId === CLASS_PERF_ID ? '未录入' : '未交'
         if (c.score === null) return '待评'
         return `${c.score}${c.pending ? '（待评）' : ''}`
       }),

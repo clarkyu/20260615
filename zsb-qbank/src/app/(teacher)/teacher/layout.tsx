@@ -12,6 +12,7 @@ const NAV: Array<[string, string]> = [
   ['/teacher/assignments', '任务'],
   ['/teacher/grading', '批改'],
   ['/teacher/stats', '学情'],
+  ['/teacher/ops', '运维'],
 ]
 
 export default async function TeacherLayout({ children }: { children: React.ReactNode }) {
