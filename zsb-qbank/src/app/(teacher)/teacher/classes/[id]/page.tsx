@@ -31,10 +31,17 @@ export default async function TeacherClassDetail({ params }: { params: Promise<{
           ← 班级
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-bold">{cls.name}</h1>
-      <p className="mt-1 text-sm text-neutral-500">
-        加入码 <span className="font-mono text-lg tracking-widest">{cls.joinCode}</span> · {members.length} 人
-      </p>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold">{cls.name}</h1>
+          <p className="mt-1 text-sm text-neutral-500">
+            加入码 <span className="font-mono text-lg tracking-widest">{cls.joinCode}</span> · {members.length} 人
+          </p>
+        </div>
+        <Link href={`/teacher/classes/${cls.id}/gradebook`} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white">
+          学期成绩册
+        </Link>
+      </div>
       <div className="mt-6 grid gap-6 md:grid-cols-2">
         <section className="rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
           <h2 className="font-semibold">成员</h2>

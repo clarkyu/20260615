@@ -36,10 +36,12 @@ export default async function TeacherHome() {
       <div className="mt-8 rounded-2xl border border-neutral-200 bg-white p-4 text-sm dark:border-neutral-800 dark:bg-neutral-900">
         <p className="font-medium">上课流程</p>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-neutral-600 dark:text-neutral-300">
-          <li>「导入」上传 Word 真题，校对后发布到题库（或直接用已有试卷）。</li>
-          <li>「班级」建班拿到六位加入码，发给学生；学生首次进入输入加入码即可绑定。</li>
+          <li>
+            在「<Link href="/teacher/papers/new" className="text-blue-600 hover:underline">新建口语 / 作业包</Link>」直接出朗读、背诵、演讲或混合卷，或在「导入」上传 Word 真题。
+          </li>
+          <li>「班级」建班拿到六位加入码发给学生；随时在班级页查看「学期成绩册」并加权导出 CSV。</li>
           <li>「任务」选试卷（或勾选小题）、班级、模式与时间发布；学生手机进入首页即可作答。</li>
-          <li>「批改」处理待复核的主观题；「学情」看每题正确率与常见错答，一键导出 CSV。</li>
+          <li>「批改」回放口语/演讲并处理待复核小题；「学情」查看课堂讲评摘要与常见错答，一键导出 CSV。</li>
         </ol>
       </div>
     </main>
