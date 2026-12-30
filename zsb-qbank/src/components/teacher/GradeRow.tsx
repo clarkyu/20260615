@@ -3,8 +3,9 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatDuration } from '@/lib/grading/oral'
+import { OralWordDiff } from '@/components/oral/OralWordDiff'
 
-// 批改队列一行:学生答案(含口语录音 / 演讲视频回放与 AI 转写)、AI 分与理由、改分或确认。
+// 批改队列一行:学生答案(含口语录音 / 演讲视频回放、逐词差异高亮与 AI 转写)、AI 分与理由、改分或确认。
 // PUT /api/teacher/responses/:id/grade;保存后本行变为「教师终评」。
 
 export interface GradeRowData {
@@ -14,6 +15,7 @@ export interface GradeRowData {
   attemptId: string
   submittedAt: string | null
   answerText: string
+  referenceText?: string | null
   media?: { id: string; kind: 'audio' | 'video'; durationSec: number } | null
   fullScore: number
   score: number | null
@@ -93,7 +95,9 @@ export function GradeRow({ row }: { row: GradeRowData }) {
           ) : (
             <audio controls preload="metadata" src={`/api/media/${row.media.id}`} className="mt-2 w-full" />
           )}
-          {row.ai?.transcript ? (
+          {row.ai?.transcript && row.referenceText ? (
+            <OralWordDiff reference={row.referenceText} transcript={row.ai.transcript} wordAccuracy={row.ai.wordAccuracy} wpm={row.ai.wpm} compact />
+          ) : row.ai?.transcript ? (
             <p className="mt-2 whitespace-pre-wrap rounded-lg bg-white p-2.5 text-sm text-neutral-700 dark:bg-neutral-900 dark:text-neutral-200">
               <span className="font-medium text-neutral-500 dark:text-neutral-400">AI 转写：</span>
               {row.ai.transcript}

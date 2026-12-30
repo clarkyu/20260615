@@ -93,8 +93,20 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
     // 教师终评(§5.3)不被再次「对答案」覆盖:直接回显终评结果。
     if (saved?.gradeSource === 'teacher') {
-      const detail = (saved.gradeDetail as { verdict?: string; ai?: { transcript?: string } } | null) ?? null
-      results.push({ itemId: row.id, verdict: detail?.verdict ?? 'graded', score: saved.score ?? 0, fullScore: item.score, feedback: saved.feedback ?? null, transcript: detail?.ai?.transcript ?? null, accepted: acceptedAll, explanation: item.explanation ?? null, teacherFinal: true })
+      const detail = (saved.gradeDetail as { verdict?: string; ai?: { transcript?: string; wordAccuracy?: number; wpm?: number } } | null) ?? null
+      results.push({
+        itemId: row.id,
+        verdict: detail?.verdict ?? 'graded',
+        score: saved.score ?? 0,
+        fullScore: item.score,
+        feedback: saved.feedback ?? null,
+        transcript: detail?.ai?.transcript ?? null,
+        wordAccuracy: typeof detail?.ai?.wordAccuracy === 'number' ? detail.ai.wordAccuracy : null,
+        wpm: typeof detail?.ai?.wpm === 'number' ? detail.ai.wpm : null,
+        accepted: acceptedAll,
+        explanation: item.explanation ?? null,
+        teacherFinal: true,
+      })
       continue
     }
 
@@ -111,7 +123,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       }
       // 空答案(0 分)或缓存命中:直接读回落库结果。
       const fresh = await db.query.responses.findFirst({ where: eq(responses.id, saved.id) })
-      const detail = (fresh?.gradeDetail as { verdict?: string; ai?: { transcript?: string } } | null) ?? null
+      const detail = (fresh?.gradeDetail as { verdict?: string; ai?: { transcript?: string; wordAccuracy?: number; wpm?: number } } | null) ?? null
       results.push({
         itemId: row.id,
         verdict: detail?.verdict ?? (out.empty ? 'empty' : 'graded'),
@@ -119,6 +131,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         fullScore: item.score,
         feedback: fresh?.feedback ?? null,
         transcript: detail?.ai?.transcript ?? null,
+        wordAccuracy: typeof detail?.ai?.wordAccuracy === 'number' ? detail.ai.wordAccuracy : null,
+        wpm: typeof detail?.ai?.wpm === 'number' ? detail.ai.wpm : null,
         accepted: reference,
         explanation: item.explanation ?? null,
       })

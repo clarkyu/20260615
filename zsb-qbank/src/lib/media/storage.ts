@@ -2,11 +2,18 @@
 import { createHash } from 'crypto'
 import { promises as fsp } from 'fs'
 import { dirname, join, resolve } from 'path'
+import { getS3Config, s3DeleteObject, s3GetObject, s3HeadObject, s3PutObject } from './s3'
 
-// 口语 / 演讲媒体文件存储(Stage 2):零外部依赖的本地卷实现(默认 ./data/media),
-// 通过 MEDIA_DIR 配置;docker compose 挂载持久卷。key 强制白名单防路径穿越。
+// 口语 / 演讲媒体文件存储(Stage 2 / Stage 3):
+//   · 配置 MEDIA_S3_ENDPOINT + MEDIA_S3_BUCKET + 密钥 → 走零依赖 S3v4 对象存储(R2 / OSS / MinIO)
+//   · 否则默认走本地持久卷 MEDIA_DIR(默认 ./data/media),docker compose 挂载 ./media
+// 所有 key 强制白名单防路径穿越。
 
 const SAFE_KEY = /^[a-zA-Z0-9][a-zA-Z0-9/_-]{2,180}\.[a-z0-9]{2,6}$/
+
+export function mediaStorageMode(env: Record<string, string | undefined> = process.env): 's3' | 'local' {
+  return getS3Config(env) ? 's3' : 'local'
+}
 
 export function mediaRootDir(env: Record<string, string | undefined> = process.env): string {
   const configured = env.MEDIA_DIR?.trim()
@@ -36,13 +43,30 @@ export function sha256Hex(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
-export async function saveMediaBytes(storageKey: string, bytes: Uint8Array, env?: Record<string, string | undefined>): Promise<void> {
+export async function saveMediaBytes(
+  storageKey: string,
+  bytes: Uint8Array,
+  env?: Record<string, string | undefined>,
+  contentType = 'application/octet-stream',
+): Promise<void> {
+  if (!isValidStorageKey(storageKey)) throw new Error('非法的媒体存储键')
+  const s3 = getS3Config(env)
+  if (s3) {
+    await s3PutObject(s3, storageKey, bytes, contentType)
+    return
+  }
   const full = resolveMediaPath(storageKey, env)
   await fsp.mkdir(dirname(full), { recursive: true })
   await fsp.writeFile(full, bytes)
 }
 
 export async function readMediaBytes(storageKey: string, env?: Record<string, string | undefined>): Promise<Buffer | null> {
+  if (!isValidStorageKey(storageKey)) throw new Error('非法的媒体存储键')
+  const s3 = getS3Config(env)
+  if (s3) {
+    const out = await s3GetObject(s3, storageKey)
+    return out ? out.bytes : null
+  }
   const full = resolveMediaPath(storageKey, env)
   try {
     return await fsp.readFile(full)
@@ -52,7 +76,34 @@ export async function readMediaBytes(storageKey: string, env?: Record<string, st
   }
 }
 
+export async function readMediaRange(
+  storageKey: string,
+  range: string,
+  env?: Record<string, string | undefined>,
+): Promise<{ bytes: Buffer; status: number; contentRange: string | null } | null> {
+  if (!isValidStorageKey(storageKey)) throw new Error('非法的媒体存储键')
+  const s3 = getS3Config(env)
+  if (s3) {
+    return s3GetObject(s3, storageKey, { range })
+  }
+  const buf = await readMediaBytes(storageKey, env)
+  if (!buf) return null
+  const total = buf.length
+  const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim())
+  if (!m) return { bytes: buf, status: 200, contentRange: null }
+  const start = m[1] ? Number(m[1]) : 0
+  const end = m[2] ? Math.min(Number(m[2]), total - 1) : total - 1
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > end || end >= total) {
+    return { bytes: Buffer.alloc(0), status: 416, contentRange: `bytes */${total}` }
+  }
+  const chunk = buf.subarray(start, end + 1)
+  return { bytes: chunk, status: 206, contentRange: `bytes ${start}-${end}/${total}` }
+}
+
 export async function statMediaFile(storageKey: string, env?: Record<string, string | undefined>): Promise<{ size: number } | null> {
+  if (!isValidStorageKey(storageKey)) throw new Error('非法的媒体存储键')
+  const s3 = getS3Config(env)
+  if (s3) return s3HeadObject(s3, storageKey)
   const full = resolveMediaPath(storageKey, env)
   try {
     const s = await fsp.stat(full)
@@ -64,6 +115,12 @@ export async function statMediaFile(storageKey: string, env?: Record<string, str
 }
 
 export async function deleteMediaFile(storageKey: string, env?: Record<string, string | undefined>): Promise<void> {
+  if (!isValidStorageKey(storageKey)) throw new Error('非法的媒体存储键')
+  const s3 = getS3Config(env)
+  if (s3) {
+    await s3DeleteObject(s3, storageKey)
+    return
+  }
   const full = resolveMediaPath(storageKey, env)
   await fsp.unlink(full).catch(() => undefined)
 }

@@ -15,6 +15,7 @@ export interface StatItem {
   score: number
   sectionId: string
   sectionTitle: string
+  knowledgeTags?: string[]
 }
 export interface StatStudent {
   userId: string
@@ -31,6 +32,12 @@ export interface StatResponse {
   answerText: string
   /** 逐题用时埋点(毫秒);没埋到就是 null */
   timeSpentMs?: number | null
+  /** 口语 / 演讲 AI 评分指标(Stage 3) */
+  oral?: {
+    wordAccuracy?: number | null
+    wpm?: number | null
+    missingWords?: string[]
+  } | null
 }
 
 export interface ItemStat {
@@ -38,6 +45,7 @@ export interface ItemStat {
   number: number
   type: string
   sectionTitle: string
+  knowledgeTags: string[]
   fullScore: number
   objective: boolean
   submitted: number // 已交卷人数(分母)
@@ -48,6 +56,12 @@ export interface ItemStat {
   /** 客观题 = 正确人数 / 已交;主观题 = 平均分 / 满分 */
   rate: number | null
   topWrong: Array<{ answer: string; count: number }>
+  /** 口语题平均词匹配率(0..1);非口语或无数据时为 null */
+  avgWordAccuracy: number | null
+  /** 口语/演讲题平均语速(词/分);无数据时为 null */
+  avgWpm: number | null
+  /** 口语朗读/背诵全班高频漏读词(前五) */
+  topMissedWords: Array<{ word: string; count: number }>
   /** 中位用时(毫秒);没有任何埋点数据时为 null */
   medianTimeMs: number | null
   /** 有用时数据的人数(让老师知道这个中位数是几个人算出来的) */
@@ -116,6 +130,9 @@ export function computeAssignmentStats(items: StatItem[], students: StatStudent[
     let sum = 0
     const wrong = new Map<string, number>()
     const times: number[] = []
+    const accSamples: number[] = []
+    const wpmSamples: number[] = []
+    const missedWords = new Map<string, number>()
     for (const s of submittedStudents) {
       const r = byAttemptItem.get(`${s.attemptId}|${it.id}`)
       if (!r || r.answerText.trim() === '') {
@@ -124,6 +141,20 @@ export function computeAssignmentStats(items: StatItem[], students: StatStudent[
       }
       answered++
       if (typeof r.timeSpentMs === 'number' && r.timeSpentMs > 0) times.push(r.timeSpentMs)
+      if (r.oral) {
+        if (typeof r.oral.wordAccuracy === 'number' && Number.isFinite(r.oral.wordAccuracy)) accSamples.push(r.oral.wordAccuracy)
+        if (typeof r.oral.wpm === 'number' && r.oral.wpm > 0) wpmSamples.push(r.oral.wpm)
+        if (Array.isArray(r.oral.missingWords)) {
+          const seen = new Set<string>()
+          for (const w of r.oral.missingWords) {
+            const clean = w.trim().toLowerCase()
+            if (clean && !seen.has(clean)) {
+              seen.add(clean)
+              missedWords.set(clean, (missedWords.get(clean) ?? 0) + 1)
+            }
+          }
+        }
+      }
       if (r.score === null) {
         pending++
         continue
@@ -144,11 +175,14 @@ export function computeAssignmentStats(items: StatItem[], students: StatStudent[
     if (avgRaw !== null) rawAvg.set(it.id, avgRaw)
     const avgScore = avgRaw === null ? null : round1(avgRaw)
     const rate = objective ? (submitted > 0 ? correct / submitted : null) : avgRaw !== null && it.score > 0 ? avgRaw / it.score : null
+    const avgWordAccuracy = accSamples.length ? Math.round((accSamples.reduce((a, b) => a + b, 0) / accSamples.length) * 1000) / 1000 : null
+    const avgWpm = wpmSamples.length ? Math.round(wpmSamples.reduce((a, b) => a + b, 0) / wpmSamples.length) : null
     return {
       itemId: it.id,
       number: it.number,
       type: it.type,
       sectionTitle: it.sectionTitle,
+      knowledgeTags: it.knowledgeTags ?? [],
       fullScore: it.score,
       objective,
       submitted,
@@ -161,6 +195,12 @@ export function computeAssignmentStats(items: StatItem[], students: StatStudent[
         .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
         .slice(0, 5)
         .map(([answer, count]) => ({ answer, count })),
+      avgWordAccuracy,
+      avgWpm,
+      topMissedWords: [...missedWords.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .slice(0, 5)
+        .map(([word, count]) => ({ word, count })),
       medianTimeMs: medianMs(times),
       timeSamples: times.length,
     }
@@ -229,6 +269,10 @@ export function statsToCsvRows(stats: AssignmentStats, meta: { title: string; cl
   rows.push([])
   rows.push(['题号', '大题', '题型', '满分', '已交', '作答', '正确 / 平均分', '正确率 / 得分率', '待评', '中位用时（秒）', '用时样本数', '常见错答 1', '常见错答 2', '常见错答 3', '常见错答 4', '常见错答 5'])
   for (const it of stats.items) {
+    const mistakes =
+      it.topWrong.length > 0
+        ? it.topWrong.map((w) => `${w.answer}（${w.count}）`)
+        : it.topMissedWords.map((w) => `漏读 ${w.word}（${w.count}）`)
     rows.push([
       it.number,
       it.sectionTitle,
@@ -241,7 +285,7 @@ export function statsToCsvRows(stats: AssignmentStats, meta: { title: string; cl
       it.pending,
       it.medianTimeMs === null ? '' : Math.round(it.medianTimeMs / 1000),
       it.timeSamples,
-      ...[0, 1, 2, 3, 4].map((i) => (it.topWrong[i] ? `${it.topWrong[i]!.answer}（${it.topWrong[i]!.count}）` : '')),
+      ...[0, 1, 2, 3, 4].map((i) => mistakes[i] ?? ''),
     ])
   }
   rows.push([])

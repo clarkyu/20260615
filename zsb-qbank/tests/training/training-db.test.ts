@@ -164,4 +164,24 @@ describe.skipIf(!url)('训练模式(真库)', () => {
     expect((djob?.result as { distractors: string[] }).distractors).toEqual(['big', 'bigger', 'bigness']) // 去掉了答案 biggest
     await db.delete(aiJobs).where(inArray(aiJobs.id, [jobId, dj]))
   })
+
+  it('选择题(single_choice)支持专项抽题、即判与错题复习卡(Stage 3)', async () => {
+    const picked = await pickTrainingItems(db, userId, { mode: 'targeted', type: 'single_choice', count: 5 })
+    expect(picked.length).toBeGreaterThanOrEqual(2)
+    const first = picked[0]!
+    expect(first.type).toBe('single_choice')
+    expect(first.scaffold).toBeNull()
+
+    const t0 = new Date('2026-09-15T02:00:00Z')
+    const wrong = await answerTraining(db, userId, { itemId: first.itemId, answer: { type: 'choice', keys: ['A'] } }, t0)
+    if ('error' in wrong) throw new Error(`unexpected: ${wrong.error}`)
+    expect(wrong.verdict).toBe('wrong')
+    expect(wrong.accepted).toEqual(['B'])
+    expect(wrong.review).toMatchObject({ intervalDays: 1 })
+
+    const right = await answerTraining(db, userId, { itemId: first.itemId, answer: { type: 'choice', keys: ['B'] } }, new Date(t0.getTime() + 1000))
+    if ('error' in right) throw new Error(`unexpected: ${right.error}`)
+    expect(right.verdict).toBe('correct')
+    expect(right.score).toBe(first.score)
+  })
 })

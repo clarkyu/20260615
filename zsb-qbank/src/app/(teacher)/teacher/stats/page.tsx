@@ -4,6 +4,8 @@ import { requireTeacherPage } from '@/lib/auth/teacher'
 import { getDb } from '@/lib/db/client'
 import { assignments, classes } from '@/lib/db/schema'
 import { loadAssignmentStats, loadStudentOverview } from '@/lib/db/stats'
+import { buildClassBriefing, briefingToMarkdown } from '@/lib/stats/briefing'
+import { CopyBriefingButton } from '@/components/teacher/CopyBriefingButton'
 import { ATTEMPT_STATUS_LABEL, ITEM_TYPE_LABEL, MODE_LABEL, fmtTime } from '@/lib/teacher/item-preview'
 import { fmtDuration } from '@/lib/sync/item-timer'
 
@@ -116,14 +118,19 @@ export default async function TeacherStats({ searchParams }: { searchParams: Pro
   }
 
   const data = assignmentId ? await loadAssignmentStats(db, userId, assignmentId) : null
+  const briefing = data ? buildClassBriefing(data.stats, { title: data.assignment.title, className: data.className, paperTitle: data.paperTitle }) : null
+  const briefingMd = briefing ? briefingToMarkdown(briefing) : ''
   return (
     <main>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">学情</h1>
         {data ? (
-          <a href={`/api/teacher/assignments/${data.assignment.id}/export.csv`} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white">
-            导出 CSV
-          </a>
+          <div className="flex flex-wrap items-center gap-2">
+            <CopyBriefingButton markdown={briefingMd} />
+            <a href={`/api/teacher/assignments/${data.assignment.id}/export.csv`} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white">
+              导出 CSV
+            </a>
+          </div>
         ) : null}
       </div>
       <div className="mt-3 flex flex-wrap gap-2 text-sm">
@@ -135,7 +142,7 @@ export default async function TeacherStats({ searchParams }: { searchParams: Pro
         {list.length === 0 ? <span className="text-neutral-400">还没有任务，先去「任务」发布。</span> : null}
       </div>
 
-      {data ? (
+      {data && briefing ? (
         <>
           <p className="mt-4 text-sm text-neutral-500">
             {data.paperTitle} · {data.className} · 满分 {data.stats.fullScore} · 已交 {data.stats.distribution.submitted} / {data.stats.students.length}
@@ -143,9 +150,99 @@ export default async function TeacherStats({ searchParams }: { searchParams: Pro
             {data.stats.distribution.mean !== null ? ` · 平均 ${data.stats.distribution.mean} · 中位 ${data.stats.distribution.median} · 最高 ${data.stats.distribution.max} · 最低 ${data.stats.distribution.min}` : ''}
           </p>
 
+          <section id="briefing" className="mt-4 rounded-2xl border border-blue-200 bg-blue-50/40 p-4 dark:border-blue-900 dark:bg-blue-950/20">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-semibold">课堂讲评摘要</h2>
+                <p className="mt-0.5 text-xs text-neutral-500">按全班得分率自动提炼重点讲评题、薄弱知识点与关注名单，支持一键复制发群。</p>
+              </div>
+              <CopyBriefingButton markdown={briefingMd} />
+            </div>
+            <div className="mt-3 grid gap-3 text-sm md:grid-cols-2">
+              <div className="rounded-xl bg-white p-3 dark:bg-neutral-900">
+                <p className="font-medium">重点讲评题（得分率最低前 5 题）</p>
+                {briefing.focusItems.length === 0 ? (
+                  <p className="mt-1 text-xs text-neutral-400">还没有已判数据。</p>
+                ) : (
+                  <ul className="mt-1.5 space-y-1">
+                    {briefing.focusItems.map((it) => (
+                      <li key={it.itemId} className="flex flex-wrap items-baseline justify-between gap-2">
+                        <a href={`#item-${it.number}`} className="text-blue-600 hover:underline">
+                          第 {it.number} 题 · {ITEM_TYPE_LABEL[it.type] ?? it.type}
+                        </a>
+                        <span className={`rounded px-1.5 py-0.5 text-xs ${heat(it.rate)}`}>{pct(it.rate)}</span>
+                        {it.topWrong.length > 0 ? (
+                          <span className="w-full text-xs text-neutral-500">
+                            常见错答：{it.topWrong.slice(0, 3).map((w) => `${w.answer}（${w.count}）`).join('、')}
+                          </span>
+                        ) : it.topMissedWords.length > 0 ? (
+                          <span className="w-full text-xs text-neutral-500">
+                            高频漏读词：{it.topMissedWords.slice(0, 3).map((w) => `${w.word}（${w.count}）`).join('、')}
+                          </span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="space-y-3">
+                {briefing.weakTags.length > 0 ? (
+                  <div className="rounded-xl bg-white p-3 dark:bg-neutral-900">
+                    <p className="font-medium">薄弱知识点</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
+                      {briefing.weakTags.map((t) => (
+                        <span key={t.tag} className={`rounded-full px-2.5 py-0.5 ${heat(t.avgRate)}`}>
+                          {t.tag} · {pct(t.avgRate)}（{t.itemCount} 题）
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {briefing.oralSummary ? (
+                  <div className="rounded-xl bg-white p-3 dark:bg-neutral-900">
+                    <p className="font-medium">口语 / 演讲班级诊断</p>
+                    <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-300">
+                      {briefing.oralSummary.avgWordAccuracy !== null ? `平均词匹配率 ${pct(briefing.oralSummary.avgWordAccuracy)}` : '暂无词匹配率数据'}
+                      {briefing.oralSummary.avgWpm !== null ? ` · 平均语速 ${briefing.oralSummary.avgWpm} 词 / 分` : ''}
+                    </p>
+                    {briefing.oralSummary.topMissedWords.length > 0 ? (
+                      <p className="mt-1 text-xs text-red-700 dark:text-red-300">
+                        全班高频漏读词：{briefing.oralSummary.topMissedWords.map((w) => `${w.word}（${w.count}）`).join('、')}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div className="rounded-xl bg-white p-3 dark:bg-neutral-900">
+                  <p className="font-medium">重点关注名单</p>
+                  {briefing.attention.notSubmitted.length === 0 && briefing.attention.pendingReview.length === 0 && briefing.attention.lowScore.length === 0 ? (
+                    <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-300">全班均已交卷且无低分预警。</p>
+                  ) : (
+                    <div className="mt-1 space-y-1 text-xs text-neutral-600 dark:text-neutral-300">
+                      {briefing.attention.notSubmitted.length > 0 ? (
+                        <p>未交卷（{briefing.attention.notSubmitted.length} 人）：{briefing.attention.notSubmitted.join('、')}</p>
+                      ) : null}
+                      {briefing.attention.pendingReview.length > 0 ? (
+                        <p>待人工复核（{briefing.attention.pendingReview.length} 人）：{briefing.attention.pendingReview.join('、')}</p>
+                      ) : null}
+                      {briefing.attention.lowScore.length > 0 ? (
+                        <p>
+                          低于 60%（{briefing.attention.lowScore.length} 人）：
+                          {briefing.attention.lowScore.map((s) => `${s.name}（${s.score} 分）`).join('、')}
+                        </p>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+
           <section className="mt-4 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
             <h2 className="font-semibold">每题正确率 / 得分率</h2>
-            <p className="mt-1 text-xs text-neutral-400">客观题 = 答对人数 ÷ 已交人数；主观题 = 平均分 ÷ 满分；点题号看常见错答。</p>
+            <p className="mt-1 text-xs text-neutral-400">客观题 = 答对人数 ÷ 已交人数；主观题 = 平均分 ÷ 满分；点题号看常见错答或口语漏读词。</p>
             <div className="mt-3 flex flex-wrap gap-1">
               {data.stats.items.map((it) => (
                 <a key={it.itemId} href={`#item-${it.number}`} title={`${it.number} ${ITEM_TYPE_LABEL[it.type] ?? it.type}`} className={`flex h-12 w-12 flex-col items-center justify-center rounded-lg text-xs ${heat(it.rate)}`}>
@@ -205,7 +302,7 @@ export default async function TeacherStats({ searchParams }: { searchParams: Pro
                   <th className="py-1">率</th>
                   <th className="py-1">待评</th>
                   <th className="py-1">中位用时</th>
-                  <th className="py-1">常见错答（前五）</th>
+                  <th className="py-1">常见错答 / 口语诊断（前五）</th>
                 </tr>
               </thead>
               <tbody>
@@ -226,7 +323,17 @@ export default async function TeacherStats({ searchParams }: { searchParams: Pro
                         <span className="ml-1 text-xs text-neutral-400">({it.timeSamples})</span>
                       ) : null}
                     </td>
-                    <td className="py-1 text-neutral-600 dark:text-neutral-300">{it.topWrong.map((w) => `${w.answer}（${w.count}）`).join('　')}</td>
+                    <td className="py-1 text-neutral-600 dark:text-neutral-300">
+                      {it.topWrong.length > 0
+                        ? it.topWrong.map((w) => `${w.answer}（${w.count}）`).join('　')
+                        : [
+                            it.avgWordAccuracy !== null ? `词匹配 ${pct(it.avgWordAccuracy)}` : '',
+                            it.avgWpm !== null ? `语速 ${it.avgWpm} 词 / 分` : '',
+                            it.topMissedWords.length > 0 ? `漏读：${it.topMissedWords.map((w) => `${w.word}（${w.count}）`).join('、')}` : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    </td>
                   </tr>
                 ))}
               </tbody>

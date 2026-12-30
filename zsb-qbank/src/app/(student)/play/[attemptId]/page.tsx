@@ -50,6 +50,8 @@ function toFeedbackRow(r: Record<string, unknown>, scoreById: Map<string, number
     explanation: typeof r.explanation === 'string' ? r.explanation : verdict === 'error' && typeof r.message === 'string' ? r.message : null,
     feedback: typeof r.feedback === 'string' ? r.feedback : null,
     transcript: typeof r.transcript === 'string' ? r.transcript : null,
+    wordAccuracy: typeof r.wordAccuracy === 'number' ? r.wordAccuracy : null,
+    wpm: typeof r.wpm === 'number' ? r.wpm : null,
     commonMistakes: strList(r.commonMistakes),
   }
 }

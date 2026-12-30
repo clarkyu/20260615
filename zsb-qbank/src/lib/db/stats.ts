@@ -6,6 +6,7 @@ import { studentAnswerText } from '@/lib/ai/prompts'
 import { studentAnswerSchema } from '@/lib/schema/paper'
 import { computeAssignmentStats, type AssignmentStats, type StatItem, type StatResponse } from '@/lib/stats/assignment-stats'
 import { isObjectiveType } from '@/lib/grading/objective'
+import { wordAccuracy } from '@/lib/grading/oral'
 import type { Item } from '@/lib/schema/paper'
 
 // 学情数据装配(SPEC §8):任务维度交给 computeAssignmentStats 纯函数;学生维度在此聚合。
@@ -24,23 +25,63 @@ export async function loadAssignmentStats(db: Db, teacherId: string, assignmentI
   const a = found.a
   const scope = a.itemIds && a.itemIds.length > 0 ? new Set(a.itemIds) : null
   const itemRows = await db
-    .select({ id: items.id, number: items.number, type: items.type, score: items.score, sectionId: items.sectionId, sectionTitle: sections.title })
+    .select({
+      id: items.id,
+      number: items.number,
+      type: items.type,
+      score: items.score,
+      sectionId: items.sectionId,
+      sectionTitle: sections.title,
+      knowledgeTags: items.knowledgeTags,
+      answer: items.answer,
+    })
     .from(items)
     .innerJoin(sections, eq(items.sectionId, sections.id))
     .where(and(eq(items.paperId, paperId), eq(items.status, 'approved')))
     .orderBy(asc(items.number))
-  const statItems: StatItem[] = itemRows.filter((it) => !scope || scope.has(it.id))
+  const scopedItems = itemRows.filter((it) => !scope || scope.has(it.id))
+  const statItems: StatItem[] = scopedItems.map((it) => ({
+    id: it.id,
+    number: it.number,
+    type: it.type,
+    score: it.score,
+    sectionId: it.sectionId,
+    sectionTitle: it.sectionTitle,
+    knowledgeTags: it.knowledgeTags,
+  }))
+  const oralRefByItem = new Map<string, string>()
+  for (const it of scopedItems) {
+    if (it.type === 'oral_read') {
+      const ref = (it.answer as { reference?: unknown } | null)?.reference
+      if (typeof ref === 'string' && ref.trim()) oralRefByItem.set(it.id, ref)
+    }
+  }
   const roster = await assignmentRoster(db, a)
   const attemptIds = roster.map((r) => r.attemptId).filter((x): x is string => !!x)
   const respRows = attemptIds.length ? await db.select().from(responses).where(inArray(responses.attemptId, attemptIds)) : []
-  const statResponses: StatResponse[] = respRows.map((r) => ({
-    attemptId: r.attemptId,
-    itemId: r.itemId,
-    score: r.score,
-    verdict: (r.gradeDetail as { verdict?: string } | null)?.verdict ?? null,
-    answerText: studentAnswerText(studentAnswerSchema.safeParse(r.answer).data ?? null),
-    timeSpentMs: r.timeSpentMs,
-  }))
+  const statResponses: StatResponse[] = respRows.map((r) => {
+    const detail = r.gradeDetail as { verdict?: string; ai?: { transcript?: string; wordAccuracy?: number; wpm?: number } } | null
+    const ai = detail?.ai
+    const ref = oralRefByItem.get(r.itemId)
+    let oral: StatResponse['oral'] = null
+    if (ai && (typeof ai.wordAccuracy === 'number' || typeof ai.wpm === 'number' || (ref && typeof ai.transcript === 'string'))) {
+      const missingWords = ref && typeof ai.transcript === 'string' && ai.transcript.trim() ? wordAccuracy(ref, ai.transcript).missingWords : undefined
+      oral = {
+        wordAccuracy: typeof ai.wordAccuracy === 'number' ? ai.wordAccuracy : null,
+        wpm: typeof ai.wpm === 'number' ? ai.wpm : null,
+        missingWords,
+      }
+    }
+    return {
+      attemptId: r.attemptId,
+      itemId: r.itemId,
+      score: r.score,
+      verdict: detail?.verdict ?? null,
+      answerText: studentAnswerText(studentAnswerSchema.safeParse(r.answer).data ?? null),
+      timeSpentMs: r.timeSpentMs,
+      oral,
+    }
+  })
   const stats = computeAssignmentStats(statItems, roster, statResponses)
   return { assignment: a, className: found.className, paperTitle: found.paperTitle ?? '', stats }
 }

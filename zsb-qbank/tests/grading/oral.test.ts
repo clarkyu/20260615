@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { applyOralDurationFloor, formatDuration, summarizeMediaAnswer, wordAccuracy, wordsPerMinute } from '@/lib/grading/oral'
+import { alignOralWords, applyOralDurationFloor, formatDuration, summarizeMediaAnswer, wordAccuracy, wordsPerMinute } from '@/lib/grading/oral'
 import type { AiGradeResult, WritingRubricDim } from '@/lib/grading/ai-postprocess'
 
 describe('wordAccuracy (LCS 词匹配率)', () => {
@@ -85,5 +85,42 @@ describe('formatDuration / summarizeMediaAnswer', () => {
     expect(summarizeMediaAnswer({ mediaKind: 'audio', durationSec: 23 })).toBe('音频 · 00:23')
     expect(summarizeMediaAnswer({ mediaKind: 'video', durationSec: 65 })).toBe('视频 · 01:05')
     expect(summarizeMediaAnswer({ mediaKind: 'audio', durationSec: 0 })).toBe('音频已提交')
+  })
+})
+
+describe('alignOralWords (逐词差异高亮对齐)', () => {
+  it('完全一致时全部为 hit 并保留参考文本原始大小写', () => {
+    const tokens = alignOralWords("I'd love Slow Travel!", "i'd love slow travel")
+    expect(tokens).toEqual([
+      { word: "I'd", status: 'hit' },
+      { word: 'love', status: 'hit' },
+      { word: 'Slow', status: 'hit' },
+      { word: 'Travel', status: 'hit' },
+    ])
+  })
+
+  it('准确标注漏读(miss)与多读/误读(extra)', () => {
+    const tokens = alignOralWords('More young travelers choose slow travel.', 'More young choose very slow travel')
+    expect(tokens).toEqual([
+      { word: 'More', status: 'hit' },
+      { word: 'young', status: 'hit' },
+      { word: 'travelers', status: 'miss' },
+      { word: 'choose', status: 'hit' },
+      { word: 'very', status: 'extra' },
+      { word: 'slow', status: 'hit' },
+      { word: 'travel', status: 'hit' },
+    ])
+  })
+
+  it('空参考文本或空转写安全返回全 extra / 全 miss / 空数组', () => {
+    expect(alignOralWords('', '')).toEqual([])
+    expect(alignOralWords('Hello world', '')).toEqual([
+      { word: 'Hello', status: 'miss' },
+      { word: 'world', status: 'miss' },
+    ])
+    expect(alignOralWords('', 'extra word')).toEqual([
+      { word: 'extra', status: 'extra' },
+      { word: 'word', status: 'extra' },
+    ])
   })
 })

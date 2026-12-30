@@ -38,7 +38,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   const results = itemRows.map((row) => {
     const saved = savedByItem.get(row.id)
-    const detail = (saved?.gradeDetail as { verdict?: string; ai?: { transcript?: string } } | null) ?? null
+    const detail = (saved?.gradeDetail as { verdict?: string; ai?: { transcript?: string; wordAccuracy?: number; wpm?: number } } | null) ?? null
     const verdict = detail?.verdict ?? (saved ? 'pending' : 'empty')
     const done = verdict !== 'pending'
     const a = row.answer as { accepted?: string[]; reference?: string; sample?: string; correct?: string[] } | null
@@ -51,6 +51,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       fullScore: row.score,
       feedback: saved?.feedback ?? null,
       transcript: detail?.ai?.transcript ?? null,
+      wordAccuracy: typeof detail?.ai?.wordAccuracy === 'number' ? detail.ai.wordAccuracy : null,
+      wpm: typeof detail?.ai?.wpm === 'number' ? detail.ai.wpm : null,
       needsReview: saved?.needsReview ?? false,
       ...(done ? { accepted, explanation: row.explanation ?? null } : {}),
     }

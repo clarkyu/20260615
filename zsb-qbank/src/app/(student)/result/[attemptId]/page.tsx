@@ -3,12 +3,14 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
+import { OralWordDiff } from '@/components/oral/OralWordDiff'
 
 // 成绩页(SPEC §10 M3):总分 + 分大题得分 + 逐题对错;点小题看详情。
 // 参考答案与解析仅当接口下发(练习 / 考试发布后)才展示——未发布的考试拿不到。
 
 interface ResultItem {
   itemId: string
+  itemType?: string | null
   number: number
   fullScore: number
   objective: boolean
@@ -17,6 +19,8 @@ interface ResultItem {
   answer: unknown
   feedback: string | null
   transcript?: string | null
+  wordAccuracy?: number | null
+  wpm?: number | null
   accepted?: string[]
   explanation?: string | null
 }
@@ -173,8 +177,15 @@ export default function ResultPage() {
                     </div>
                   ) : null}
                   {answerText(it.answer) ? <p className="mt-1">我的答案：{answerText(it.answer)}</p> : null}
-                  {it.transcript ? <p className="mt-1 whitespace-pre-wrap text-neutral-700 dark:text-neutral-200">识别转写：{it.transcript}</p> : null}
-                  {it.accepted && it.accepted.length > 0 ? (
+                  {it.itemType === 'oral_read' && it.transcript && it.accepted?.[0] ? (
+                    <OralWordDiff reference={it.accepted[0]} transcript={it.transcript} wordAccuracy={it.wordAccuracy} wpm={it.wpm} compact />
+                  ) : it.transcript ? (
+                    <p className="mt-1 whitespace-pre-wrap text-neutral-700 dark:text-neutral-200">
+                      识别转写：{it.transcript}
+                      {typeof it.wpm === 'number' && it.wpm > 0 ? <span className="ml-2 text-xs text-neutral-500">（语速 {it.wpm} 词 / 分）</span> : null}
+                    </p>
+                  ) : null}
+                  {it.accepted && it.accepted.length > 0 && !(it.itemType === 'oral_read' && it.transcript) ? (
                     <p className="mt-1 whitespace-pre-wrap">
                       参考答案：<span className="font-medium">{it.accepted.join(' / ')}</span>
                     </p>

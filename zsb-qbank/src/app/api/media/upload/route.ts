@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
   const mediaId = randomUUID()
   const storageKey = buildStorageKey(attempt.id, mediaId, checked.media.ext)
   const sha256 = sha256Hex(bytes)
-  await saveMediaBytes(storageKey, bytes)
+  await saveMediaBytes(storageKey, bytes, undefined, checked.media.mimeType)
 
   await db.insert(mediaAssets).values({
     id: mediaId,

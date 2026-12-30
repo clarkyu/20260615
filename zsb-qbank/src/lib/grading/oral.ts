@@ -123,3 +123,71 @@ export function summarizeMediaAnswer(answer: Pick<MediaAnswer, 'mediaKind' | 'du
   const kindLabel = answer.mediaKind === 'video' ? '视频' : '音频'
   return answer.durationSec > 0 ? `${kindLabel} · ${formatDuration(answer.durationSec)}` : `${kindLabel}已提交`
 }
+
+export interface OralDiffToken {
+  word: string
+  status: 'hit' | 'miss' | 'extra'
+}
+
+interface KeyedWord {
+  display: string
+  key: string
+}
+
+function keyedWords(text: string): KeyedWord[] {
+  const cleaned = text
+    .normalize('NFKC')
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+  const out: KeyedWord[] = []
+  for (const m of cleaned.matchAll(/[A-Za-z0-9']+/g)) {
+    const raw = m[0]
+    if (!raw || /^'+$/.test(raw)) continue
+    out.push({ display: raw, key: raw.toLowerCase() })
+    if (out.length >= 400) break
+  }
+  return out
+}
+
+/**
+ * 逐词 LCS 对齐(Stage 3):把朗读/背诵转写与参考原文对齐为 hit(正确) / miss(漏读) / extra(多读/误读),
+ * 保留参考文本原始大小写便于阅读;与 wordAccuracy 共享同一套词法切分。
+ */
+export function alignOralWords(reference: string, transcript: string): OralDiffToken[] {
+  const a = keyedWords(reference)
+  const b = keyedWords(transcript)
+  if (a.length === 0 && b.length === 0) return []
+  if (a.length === 0) return b.map((w) => ({ word: w.display, status: 'extra' }))
+  if (b.length === 0) return a.map((w) => ({ word: w.display, status: 'miss' }))
+
+  const m = a.length
+  const n = b.length
+  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0))
+  for (let i = 1; i <= m; i++) {
+    const row = dp[i]!
+    const prev = dp[i - 1]!
+    const ai = a[i - 1]!.key
+    for (let j = 1; j <= n; j++) {
+      row[j] = ai === b[j - 1]!.key ? prev[j - 1]! + 1 : Math.max(prev[j]!, row[j - 1]!)
+    }
+  }
+
+  const tokens: OralDiffToken[] = []
+  let i = m
+  let j = n
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && a[i - 1]!.key === b[j - 1]!.key) {
+      tokens.push({ word: a[i - 1]!.display, status: 'hit' })
+      i--
+      j--
+    } else if (i > 0 && (j === 0 || dp[i - 1]![j]! >= dp[i]![j - 1]!)) {
+      tokens.push({ word: a[i - 1]!.display, status: 'miss' })
+      i--
+    } else {
+      tokens.push({ word: b[j - 1]!.display, status: 'extra' })
+      j--
+    }
+  }
+  tokens.reverse()
+  return tokens
+}

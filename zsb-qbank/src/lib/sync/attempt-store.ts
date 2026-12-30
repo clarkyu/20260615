@@ -44,6 +44,10 @@ export interface GradedFeedback {
   feedback?: string | null
   /** 口语题语音转写文本 */
   transcript?: string | null
+  /** 口语朗读/背诵词匹配率(0..1) */
+  wordAccuracy?: number | null
+  /** 口语语速(词/分) */
+  wpm?: number | null
   /** 常见错答(§5.4,客观题答错时) */
   commonMistakes?: string[]
 }

@@ -55,9 +55,14 @@ export default async function TeacherAssignmentDetail({ params }: { params: Prom
         </div>
         <div className="flex flex-col items-end gap-2">
           <ReleaseButton kind="assignment" id={a.id} label={`发布成绩（${releasable} 份待发布）`} />
-          <Link href={`/teacher/stats?assignmentId=${a.id}`} className="text-sm text-blue-600 hover:underline">
-            看学情 / 导出 CSV
-          </Link>
+          <div className="flex items-center gap-3 text-sm">
+            <Link href={`/teacher/stats?assignmentId=${a.id}#briefing`} className="text-blue-600 hover:underline">
+              课堂讲评摘要
+            </Link>
+            <Link href={`/teacher/stats?assignmentId=${a.id}`} className="text-blue-600 hover:underline">
+              看学情 / 导出 CSV
+            </Link>
+          </div>
         </div>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
