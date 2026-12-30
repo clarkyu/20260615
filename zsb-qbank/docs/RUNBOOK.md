@@ -25,26 +25,30 @@ cp .env.example .env
 | `AUTH_DEV_LOGIN` | **出厂已是 `false`,别改**。设成 `true` 时任何人都能一键登录成教师(看全部参考答案、改成绩);`APP_ORIGIN` 是 https 时会被强制关闭并在启动日志里告警(D83) |
 | `CASDOOR_ISSUER` / `CASDOOR_CLIENT_ID` / `CASDOOR_CLIENT_SECRET` | 统一身份登录;三项齐全即启用,见下「统一身份登录」 |
 | `AI_BASE_URL` / `AI_API_KEY` / `AI_MODEL_GRADING` | AI 评分;三项任一缺失即视为未配置,主观题会分流为「待老师评」,系统不崩溃 |
-| `AI_MODEL_AUTHORING` | 解析、导入结构化、变式题用的模型;留空则用 `AI_MODEL_GRADING` |
+| `AI_MODEL_AUTHORING` | 解析、导入结构化、变式题 / 干扰项用的模型;留空则用 `AI_MODEL_GRADING` |
+| `AI_MODEL_PERCEPTION` | 口语朗读 / 演讲音视频转写用的多模态模型(如 `qwen-omni-turbo`、`gemini-2.5-flash`);留空时口语题自动分流为「待老师评」,教师在批改页听 / 看原声给分 |
+| `MEDIA_DIR` | 口语音视频本地持久卷目录(容器内默认 `/app/media`,宿主机挂载 `./media`) |
+| `MEDIA_S3_ENDPOINT` / `MEDIA_S3_BUCKET` / `MEDIA_S3_ACCESS_KEY_ID` / `MEDIA_S3_SECRET_ACCESS_KEY` | 可选:四项齐全时自动切换为 Cloudflare R2 / 阿里云 OSS / MinIO 对象存储(零第三方 SDK,原生透传 `Range` 分段播放);另有可选 `MEDIA_S3_REGION`、`MEDIA_S3_PREFIX` |
+| `MEDIA_RETENTION_DAYS` | 可选:过期口语音视频保留天数(留空则永久保留);配置后可通过 `pnpm media:cleanup` 定时清理超期媒体 |
 
 密钥只放 `.env`(已在 .gitignore),不要提交,不要写进日志。
 
 ### 2. 起服务
 
 ```bash
-mkdir -p backups && sudo chown 1001:1001 backups   # 备份目录,容器以 uid 1001 写它(见「备份与恢复」)
+mkdir -p backups media && sudo chown 1001:1001 backups media   # 备份与媒体目录,容器以 uid 1001 写入
 docker compose up -d --build          # db + app
 docker compose ps                     # app 应为 healthy
-curl -s localhost:3000/api/health     # {"ok":true,...}
+curl -s localhost:3000/api/health     # {"ok":true,"db":"ok","latencyMs":...}
 ```
 
-`app` 只监听 `127.0.0.1:3000`,不直接对外。
+`app` 只监听 `127.0.0.1:3000`,不直接对外。`/api/health` 会做轻量数据库心跳(`select 1`),库不可达时返回 HTTP 503。
 
 ### 3. 迁移与种子
 
 ```bash
 docker compose run --rm tools pnpm db:migrate     # 建表 / 加列,幂等
-docker compose run --rm tools pnpm seed           # 导入 2025 真题种子,幂等
+docker compose run --rm tools pnpm seed           # 导入 3 份默认种子卷,幂等
 ```
 
 `tools` 是一次性运维容器(带 devDependencies 的构建层镜像),不随 `up` 常驻;
@@ -58,12 +62,16 @@ docker compose run --rm tools pnpm seed           # 导入 2025 真题种子,幂
 > 真要整卷重建(这份试卷的数据本身是废的),先 `pnpm backup`,再 `pnpm seed --force`,
 > **作答会被删除且不可撤销**。想两版并存,就把种子文件里的 `id` 换一个另存。
 
-种子会导入 2025 年真题(1 卷 / 6 大题 / 8 题组 / 43 小题 / 总分 100,状态为「已发布」)。
-以后导入新卷走教师端「导入 Word 试卷」,新卷默认是草稿,教师在试卷页点「发布」后学生才看得到。
+默认种子会导入 3 份「已发布」试卷:
+- `hubei-zsb-english-2025`:2025 湖北专升本真题(6 大题 / 8 题组 / 43 小题 / 总分 100)
+- `hubei-zsb-english-2026`:2026 湖北专升本真题(6 大题 / 8 题组 / 43 小题 / 总分 100,预置 52 处一级脚手架干扰项)
+- `english-oral-speech-unit-1`:大学英语口语与演讲综合示范卷(单选 + 朗读 + 闭卷背诵 + 视频主题演讲,5 小题 / 总分 100)
+
+以后新增试卷有两条入口:教师端「导入 Word 试卷」(`/teacher/import`)导入整份真题,或「新建口语 / 作业包」(`/teacher/papers/new`)套用模板可视化组装朗读 / 背诵 / 演讲 / 混合题包。草稿状态学生不可见,在试卷页点「发布」后开放。
 
 ### 4. 反向代理与 HTTPS(硬性要求)
 
-Service Worker 与 `Secure` Cookie 都依赖 HTTPS。Caddy 示例:
+Service Worker、`Secure` Cookie 与移动端浏览器麦克风 / 摄像头(`getUserMedia`)都依赖 HTTPS。Caddy 示例:
 
 ```
 zsb.example.com {
@@ -80,7 +88,7 @@ server {
     server_name zsb.example.com;
     ssl_certificate     /etc/letsencrypt/live/zsb.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/zsb.example.com/privkey.pem;
-    client_max_body_size 12m;              # docx 上传上限 8 MB,留余量
+    client_max_body_size 45m;              # 视频演讲上传上限 40 MB、docx 上限 8 MB,留余量
 
     location / {
         proxy_pass http://127.0.0.1:3000;
@@ -90,6 +98,7 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_read_timeout 65s;                        # AI 调用最长 30 秒
+        proxy_buffering off;                           # 确保音视频 Range 206 流式回放顺滑
     }
 }
 server {
@@ -136,10 +145,10 @@ Casdoor 不可达、没公布该端点、或端点与 issuer 不同源时,**自�
 ### 6. 建账号与开课
 
 1. 教师端 `https://zsb.example.com/teacher` 登录(统一身份登录;没配 Casdoor 时用开发登录)。
-2. 「班级」建班 → 拿六位加入码 → 发到微信群。
-3. 「试卷」确认目标卷是「已发布」;或「导入」上传 Word 真题 → 校对 → 保存 → 发布。
+2. 「班级」建班 → 拿六位加入码 → 发到微信群;学期末点「成绩册」(`/teacher/classes/[id]/gradebook`)可按自定义权重合算多次任务、导入雨课堂 / Excel 课堂表现分并导出综合成绩册 CSV。
+3. 「试卷」确认目标卷是「已发布」;或走「导入」(`/teacher/import`)上传 Word 真题,或走「新建口语 / 作业包」(`/teacher/papers/new`)套用模板快速建朗读 / 背诵 / 演讲 / 混合题包 → 保存 → 发布。
 4. 「任务」选试卷(整卷或勾选小题)、班级、模式、开放与截止时间 → 发布。
-5. 学生手机打开首页 → 输入加入码 → 「我的任务」出现 → 作答。
+5. 学生手机打开首页 → 输入加入码 → 「我的任务」出现 → 作答(含口语录音 / 演讲录像)。
 
 ---
 
@@ -149,13 +158,13 @@ Casdoor 不可达、没公布该端点、或端点与 issuer 不同源时,**自�
 
 备份**跑在 app 容器里**,不在宿主机上 —— 本机只要求装了 Docker(见开头),不保证有
 `pg_dump`,更不保证是 ≥ 16 的那版;而镜像里那份正好是 16,与 `postgres:16` 服务端对齐。
-`./backups` 由 compose 挂进容器的 `/app/backups`,所以文件照样落在宿主机上。
+`./backups` 与 `./media` 由 compose 分别挂进容器的 `/app/backups`、`/app/media`,所以文件照样落在宿主机上。
 
 **首次要先把目录交给容器用户**(容器以 uid 1001 运行;目录若由 docker 代建会是 root 所有,
 写不进去,报 `Permission denied`):
 
 ```bash
-mkdir -p backups && sudo chown 1001:1001 backups
+mkdir -p backups media && sudo chown 1001:1001 backups media
 ```
 
 ```bash
@@ -207,23 +216,31 @@ docker compose logs -f app | head -50                              # 看启动�
 回滚:`git checkout <上一个 tag/commit> && docker compose up -d --build`。
 迁移只向前加列 / 加表,回滚代码一般不用回滚数据库;真要回滚数据,用当天备份。
 
-### 看日志与队列
+### 看日志、运维看板与媒体清理
+
+日常可直接在教师端打开 **「运维」(`/teacher/ops`)**,一屏查看数据库延时、Casdoor / AI / Perception / S3 开关、AI 队列各类型计数、口语音视频占用空间,并对失败任务一键重试。命令行日志与媒体清理:
 
 ```bash
 docker compose logs -f app                       # 全部
-docker compose logs app | grep '\[ai\]'          # AI 评分 / 解析 / 变式:任务与 token 用量
+docker compose logs app | grep '\[ai\]'          # AI 评分 / 转写 / 解析 / 变式:任务与 token 用量
 docker compose logs app | grep '\[sweep\]'       # 逾期考试自动交卷
+
+# 可选:配置 MEDIA_RETENTION_DAYS 后清理超期音视频(先 --dry-run 确认数量再真删)
+docker compose run --rm tools pnpm media:cleanup --dry-run
+docker compose run --rm tools pnpm media:cleanup
 ```
 
 AI 队列是进程内轮询线程(每 2 秒一轮),重启 app 即可重新消费未完成任务;
-卡住的任务超过 5 分钟会自动回收重跑,失败 3 次后分流为「待老师评」,老师能在「批改」里处理。
+卡住的任务超过 5 分钟会自动回收重跑,失败 3 次后分流为「待老师评」,老师能在「批改」里处理或在「运维」页一键重跑。
 
 ### 常见问题
 
 | 现象 | 处理 |
 | --- | --- |
-| 学生说「试卷加载不出来」 | `curl -s localhost:3000/api/health`;看 `docker compose ps` 里 db 是否 healthy |
-| 主观题一直「待老师评」 | AI 未配置或密钥失效:`docker compose logs app \| grep ai_not_configured`;改 `.env` 后 `docker compose up -d` |
+| 学生说「试卷加载不出来」 | `curl -s localhost:3000/api/health`;看 `db` 是否为 `ok`、`docker compose ps` 里 db 是否 healthy |
+| 主观题一直「待老师评」 | 打开 `/teacher/ops` 核对 AI 配置,或查 `docker compose logs app \| grep ai_not_configured`;改 `.env` 后 `docker compose up -d` |
+| 口语 / 演讲题一直「待老师评」 | 在 `/teacher/ops` 检查「口语语音转写（Perception）」是否已配置 `AI_MODEL_PERCEPTION`;若因模型抖动失败,在失败任务表点「重试」 |
+| 上传视频报 `413 Request Entity Too Large` | 反向代理请求体上限过小,将 Nginx `client_max_body_size` 调至 `45m` 并 reload |
 | 交卷后分数没变 | AI 判完由工作线程写回,刷新成绩页;仍不对就在「批改」里手动改分(教师分是终评) |
 | 老师说学生看不到试卷 | 试卷状态是不是「草稿」;任务是不是还没到开放时间 |
 | 上传 docx 报「文档内容过大」 | 解压后超过 64 MB(多半是图片多),拆分文档或删图后再传 |

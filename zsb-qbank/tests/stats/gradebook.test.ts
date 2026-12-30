@@ -171,3 +171,79 @@ describe.skipIf(!url)('loadClassGradebookData 班级成绩册真库装载(Stage 
     expect(await loadClassGradebookData(db, studentId, classId)).toBeNull()
   })
 })
+
+describe('课堂表现分导入与学期成绩册合并(Stage 5)', () => {
+  it('解析 CSV / TSV / 中文逗号 / 3 列含学号与表头,过滤非法行并钳位到 0–100', async () => {
+    const { parseClassPerfText, matchClassPerfToRoster } = await import('@/lib/stats/class-perf-paste')
+
+    const pasted = [
+      '\uFEFF学号\t姓名\t班级\t签到\t课堂总分',
+      '2026001\t张一\t1班\t10\t95',
+      '2026002,李二,1班,8,108分',
+      '"2026003","王三","1班","9","84.5%"',
+      '张一，90', // 重复姓名取最后一条
+      '外班同学 88',
+      '无效单列行',
+    ].join('\n')
+
+    const parsed = parseClassPerfText(pasted)
+    expect(parsed.rows).toHaveLength(5)
+    expect(parsed.skipped).toHaveLength(1)
+    expect(parsed.rows.map((r) => [r.name, r.score])).toEqual([
+      ['张一', 95],
+      ['李二', 100],
+      ['王三', 84.5],
+      ['张一', 90],
+      ['外班同学', 88],
+    ])
+
+    const matched = matchClassPerfToRoster(parsed.rows, ST)
+    expect(matched.matched).toBe(3)
+    expect(matched.totalStudents).toBe(4)
+    expect(matched.scoresByUserId).toEqual({ u1: 90, u2: 100, u3: 84.5 })
+    expect(matched.duplicates).toEqual(['张一'])
+    expect(matched.unmatched).toEqual([{ name: '外班同学', score: 88 }])
+  })
+
+  it('无表头多列(学号, 姓名, 分数)与纯空格两列都能准确提取', async () => {
+    const { parseClassPerfText } = await import('@/lib/stats/class-perf-paste')
+    const parsed = parseClassPerfText('202601, 张一, 92.4\n李二 77.65\n王三；-5')
+    expect(parsed.rows.map((r) => [r.name, r.score])).toEqual([
+      ['张一', 92.4],
+      ['李二', 77.7],
+      ['王三', 0],
+    ])
+  })
+
+  it('将课堂表现分按权重合算进 ClassGradebook 总评与导出 CSV 行', async () => {
+    const { CLASS_PERF_ID } = await import('@/lib/stats/gradebook')
+    const gb = computeClassGradebook('2026 级 1 班', AS, ST, CELLS, {
+      weights: { 't-speech': 40, 't-exam': 40, 't-warmup': 0 },
+      missingZero: true,
+      classPerf: {
+        label: '雨课堂表现',
+        weight: 20,
+        scoresByUserId: { u1: 100, u2: 80, u3: 90 }, // 赵四未录入 → 缺交计 0 分
+      },
+    })
+
+    expect(gb.totalWeight).toBe(100)
+    const cpSummary = gb.assignments.find((a) => a.id === CLASS_PERF_ID)
+    expect(cpSummary).toMatchObject({ title: '雨课堂表现', mode: 'classroom', fullScore: 100, weight: 20, submittedCount: 3, avgScore: 90 })
+
+    const byId = new Map(gb.students.map((s) => [s.userId, s]))
+    // 张一: 80*0.4 + 90*0.4 + 100*0.2 = 32 + 36 + 20 = 88.0
+    // 李二: 100*0.4 + 80*0.4 + 80*0.2 = 40 + 32 + 16 = 88.0 (与张一并列第 1!)
+    // 王三: 80*0.4 + 90*0.4 + 90*0.2 = 32 + 36 + 18 = 86.0 (排第 3)
+    // 赵四: 90*0.4 + 0*0.4 + 0*0.2 = 36.0 (排第 4)
+    expect(byId.get('u1')).toMatchObject({ weightedScore: 88, rank: 1 })
+    expect(byId.get('u2')).toMatchObject({ weightedScore: 88, rank: 1 })
+    expect(byId.get('u3')).toMatchObject({ weightedScore: 86, rank: 3 })
+    expect(byId.get('u4')).toMatchObject({ weightedScore: 36, rank: 4 })
+
+    const csv = gradebookToCsvRows(gb)
+    expect(csv[1]!.some((h) => String(h).includes('雨课堂表现（满分 100｜权重 20）'))).toBe(true)
+    const zhaoRow = csv.find((r) => r[1] === '赵四')!
+    expect(zhaoRow[zhaoRow.length - 1]).toBe('未录入')
+  })
+})
