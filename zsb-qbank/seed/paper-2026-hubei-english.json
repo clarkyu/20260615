@@ -1,0 +1,648 @@
+{
+  "schemaVersion": 1,
+  "id": "hubei-zsb-english-2026",
+  "title": "2026 年湖北省普通专升本《大学英语》真题",
+  "year": 2026,
+  "region": "湖北",
+  "source": "002_2026年湖北专升本真题（校订说明）.md（教师 Word 版与公开考生回忆版交叉校订）",
+  "totalScore": 100,
+  "durationMinutes": 120,
+  "status": "published",
+  "answerKeyNote": "客观题答案经公开版红字答案与多方校订核对；阅读填词 Passage 1 正文含依据摘要补写的模拟句；简答、翻译、作文的参考答案与评分要点教师可按需微调。accepted 数组允许多个正确答案，教师可在校对时增删。",
+  "sections": [
+    {
+      "order": 1,
+      "code": "cloze",
+      "title": "短文填空",
+      "instructions": "每空 2 分，共 10 空，共 20 分。在空白处填入 1 个适当的单词或括号内单词的正确形式（被动语态等可能不止一词）；无提示词处按语法填入冠词、介词、连词或关系词。",
+      "itemType": "fill",
+      "scorePerItem": 2,
+      "groups": [
+        {
+          "order": 1,
+          "kind": "cloze",
+          "frame": "**Slow Travel in China**\n\nNot long ago, traveling in China felt like a race. Young people used to talk {{1}} about how they visited countless places in a very short time with little rest. This \"boot camp\" style of travel {{2}} then as a mark of honor.\n\nToday, however, {{3}} new kind of travel is changing everything. It is called \"slow travel\", in which a traveler {{4}} on experience rather than speed. Instead of rushing everywhere, travelers choose fewer places and stay {{5}} at each place. According to a 2025 survey, over 53% of young people preferred this relaxed style, {{6}} independent trips over busy group tours.\n\nThis shift is changing the tourist industry. For example, attractions {{7}} Guangdong are being redesigned for a slower pace. On Foshan's Xiqiao Mountain, there is even a \"gentle\" bungee jump for those {{8}} want to enjoy the experience without the terrifying drop. Hotels are also adapting by offering both later checkout times {{9}} large rooms. Instead of hurrying to famous landmarks, {{10}} are spending more time in museums and historical streets to feel the charm of a city.",
+          "items": [
+            {
+              "number": 1,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 1, "hint": "proud", "maxWords": 1, "distractors": ["proud", "pride", "prouder"] },
+              "answer": { "accepted": ["proudly"] },
+              "explanation": "修饰动词 talk 需用副词；形容词 proud 加后缀 -ly 变为 proudly。",
+              "knowledgeTags": ["词形转换：形容词变副词", "后缀 -ly"],
+              "difficulty": 1,
+              "contextSnippet": "Young people used to talk {{1}} about how they visited countless places in a very short time with little rest."
+            },
+            {
+              "number": 2,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 2, "hint": "see", "maxWords": 2, "distractors": ["saw", "is seen", "seeing"] },
+              "answer": { "accepted": ["was seen"] },
+              "explanation": "主语 This \"boot camp\" style of travel 为单数且与 see 是被动关系，时间状语 then（那时）对应一般过去时，用被动语态 was seen。",
+              "knowledgeTags": ["一般过去时", "被动语态"],
+              "difficulty": 2,
+              "contextSnippet": "This \"boot camp\" style of travel {{2}} then as a mark of honor."
+            },
+            {
+              "number": 3,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 3, "maxWords": 1, "distractors": ["an", "the", "one"] },
+              "answer": { "accepted": ["a"] },
+              "explanation": "泛指“一种新的旅行方式”用固定搭配 a new kind of；new 以辅音音素开头，用不定冠词 a。",
+              "knowledgeTags": ["冠词"],
+              "difficulty": 1,
+              "contextSnippet": "Today, however, {{3}} new kind of travel is changing everything."
+            },
+            {
+              "number": 4,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 4, "hint": "focus", "maxWords": 1, "distractors": ["focus", "focused", "focusing"] },
+              "answer": { "accepted": ["focuses"] },
+              "explanation": "定语从句陈述客观特征用一般现在时，主语 a traveler 为第三人称单数，focus 以 -s 结尾加 -es 变为 focuses。",
+              "knowledgeTags": ["一般现在时", "第三人称单数"],
+              "difficulty": 2,
+              "contextSnippet": "It is called \"slow travel\", in which a traveler {{4}} on experience rather than speed."
+            },
+            {
+              "number": 5,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 5, "hint": "long", "maxWords": 1, "distractors": ["long", "longest", "length"] },
+              "answer": { "accepted": ["longer"] },
+              "explanation": "与前半句的 fewer places 并列，表示与过去相比“待得更久”，用副词比较级 longer。",
+              "knowledgeTags": ["副词比较级", "并列结构"],
+              "difficulty": 2,
+              "contextSnippet": "Instead of rushing everywhere, travelers choose fewer places and stay {{5}} at each place."
+            },
+            {
+              "number": 6,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 6, "hint": "favor", "maxWords": 1, "distractors": ["favor", "favored", "favors"] },
+              "answer": { "accepted": ["favoring", "favouring"] },
+              "explanation": "句子已有谓语动词 preferred，空处用非谓语动词；young people 与 favor 为主动关系，用现在分词 favoring（英式拼写 favouring 亦可）作伴随状语。",
+              "knowledgeTags": ["非谓语动词", "现在分词作状语"],
+              "difficulty": 3,
+              "contextSnippet": "According to a 2025 survey, over 53% of young people preferred this relaxed style, {{6}} independent trips over busy group tours."
+            },
+            {
+              "number": 7,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 7, "maxWords": 1, "distractors": ["on", "at", "from"] },
+              "answer": { "accepted": ["in"] },
+              "explanation": "表示“在广东（大地点/省份）的景点”，用方位介词 in。",
+              "knowledgeTags": ["介词"],
+              "difficulty": 1,
+              "contextSnippet": "For example, attractions {{7}} Guangdong are being redesigned for a slower pace."
+            },
+            {
+              "number": 8,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 8, "maxWords": 1, "distractors": ["which", "whom", "whose"] },
+              "answer": { "accepted": ["who", "that"] },
+              "explanation": "先行词 those 指代“那些人”，定语从句缺少主语，用关系代词 who（或 that）引导。",
+              "knowledgeTags": ["定语从句", "关系代词"],
+              "difficulty": 2,
+              "contextSnippet": "there is even a \"gentle\" bungee jump for those {{8}} want to enjoy the experience without the terrifying drop."
+            },
+            {
+              "number": 9,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 9, "maxWords": 1, "distractors": ["or", "but", "with"] },
+              "answer": { "accepted": ["and"] },
+              "explanation": "固定搭配 both ... and ... 意为“既……又……”，连接 later checkout times 和 large rooms。",
+              "knowledgeTags": ["并列连词", "固定搭配"],
+              "difficulty": 1,
+              "contextSnippet": "Hotels are also adapting by offering both later checkout times {{9}} large rooms."
+            },
+            {
+              "number": 10,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 10, "hint": "tourist", "maxWords": 1, "distractors": ["tourist", "tourism", "touring"] },
+              "answer": { "accepted": ["tourists"] },
+              "explanation": "空后谓语动词为复数 are spending，主语可数名词 tourist 需用复数形式 tourists。",
+              "knowledgeTags": ["名词复数", "主谓一致"],
+              "difficulty": 1,
+              "contextSnippet": "Instead of hurrying to famous landmarks, {{10}} are spending more time in museums and historical streets to feel the charm of a city."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 2,
+      "code": "reorder",
+      "title": "连词成句",
+      "instructions": "每题 2 分，共 6 小题，共 12 分。将所给词块连成完整、正确的句子。",
+      "itemType": "reorder",
+      "scorePerItem": 2,
+      "groups": [
+        {
+          "order": 1,
+          "kind": "standalone",
+          "items": [
+            {
+              "number": 11,
+              "type": "reorder",
+              "score": 2,
+              "content": { "chunks": ["was full of", "beautiful moments", "Our spring outing"] },
+              "answer": { "accepted": ["Our spring outing was full of beautiful moments."] },
+              "explanation": "主语 Our spring outing + 固定短语谓语 was full of + 宾语 beautiful moments。",
+              "knowledgeTags": ["基本语序", "固定搭配"],
+              "difficulty": 1
+            },
+            {
+              "number": 12,
+              "type": "reorder",
+              "score": 2,
+              "content": { "chunks": ["feel peaceful", "Listening to music", "made me"] },
+              "answer": { "accepted": ["Listening to music made me feel peaceful."] },
+              "explanation": "动名词短语 Listening to music 作主语；使役动词结构 made me feel peaceful（make sb do sth）。",
+              "knowledgeTags": ["动名词作主语", "使役动词"],
+              "difficulty": 1
+            },
+            {
+              "number": 13,
+              "type": "reorder",
+              "score": 2,
+              "content": { "chunks": ["bring us", "can", "Reading", "fun and knowledge"] },
+              "answer": { "accepted": ["Reading can bring us fun and knowledge."] },
+              "explanation": "主语 Reading + 情态动词 can + 谓语 bring + 双宾语 us fun and knowledge。",
+              "knowledgeTags": ["基本语序", "双宾语"],
+              "difficulty": 1
+            },
+            {
+              "number": 14,
+              "type": "reorder",
+              "score": 2,
+              "content": { "chunks": ["must not", "the high-speed train", "on", "You", "smoke"] },
+              "answer": { "accepted": ["You must not smoke on the high-speed train."] },
+              "explanation": "主语 You + 情态动词否定式 must not + 动词原形 smoke + 地点状语 on the high-speed train。",
+              "knowledgeTags": ["情态动词", "介词短语作状语"],
+              "difficulty": 2
+            },
+            {
+              "number": 15,
+              "type": "reorder",
+              "score": 2,
+              "content": { "chunks": ["how lucky", "to live in", "Do you know", "we are", "today's China"] },
+              "answer": { "accepted": ["Do you know how lucky we are to live in today's China?"] },
+              "explanation": "一般疑问句 Do you know 引导宾语从句 how lucky we are（感叹词组提前、主谓用陈述语序），不定式 to live in today's China 作原因状语。",
+              "knowledgeTags": ["宾语从句", "一般疑问句"],
+              "difficulty": 3
+            },
+            {
+              "number": 16,
+              "type": "reorder",
+              "score": 2,
+              "content": { "chunks": ["the clear direction", "China's future development", "sets", "The 15th Five-Year Plan", "for"] },
+              "answer": { "accepted": ["The 15th Five-Year Plan sets the clear direction for China's future development."] },
+              "explanation": "主语 The 15th Five-Year Plan + 谓语 sets + 宾语 the clear direction + 介词短语 for China's future development。",
+              "knowledgeTags": ["基本语序", "介词短语"],
+              "difficulty": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 3,
+      "code": "reading_fill",
+      "title": "阅读填词",
+      "instructions": "共 10 小题，每小题 2 分，满分 20 分。根据文章内容完成摘要填空，每空填 1 个词。",
+      "itemType": "fill",
+      "scorePerItem": 2,
+      "groups": [
+        {
+          "order": 1,
+          "kind": "reading_fill",
+          "stimulus": {
+            "kind": "passage",
+            "title": "Passage 1  The Pet Detective",
+            "body": "When a cat named Tiantian went missing in Beijing last year, her owner did not know what to do. Finally, she turned to a pet detective, and the cat was found two days later. A pet detective is someone whose job is to find lost pets. The profession first appeared in Western countries about twenty years ago, but it came into being in China only recently. To do this, they use skills like tracking, searching and even using search dogs. The job requires more than just skills. One detective told the reporter that his longest search lasted six days. He walked through the city for hours each day until he finally found the missing dog behind a factory building. This shows that to be a pet detective, one also needs patience.\n\nFor pet owners, these detectives give them emotional support. When a pet goes missing, the owners often feel helpless and worried. Having someone who knows what to do gives them hope. Today, more and more people regard their pets as family, so the demand for pet detectives keeps growing."
+          },
+          "frame": "Origin: With its first appearance in {{17}} countries about twenty years ago, the profession came into being in China only recently.\n\nDuty: The job is to find lost pets using skills like tracking, {{18}} and even using search dogs.\n\nA Real Case: One search lasted six days, showing that pet detectives should have {{19}}.\n\nSupport: From pet detectives, the owners can get emotional {{20}}.\n\nTrend: Pets are now regarded as {{21}}.",
+          "items": [
+            {
+              "number": 17,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 17, "maxWords": 1, "distractors": ["West", "Eastern", "European"] },
+              "answer": { "accepted": ["Western"] },
+              "explanation": "对应原文 The profession first appeared in Western countries about twenty years ago。",
+              "knowledgeTags": ["细节定位", "原词复现"],
+              "difficulty": 1,
+              "contextSnippet": "Origin: With its first appearance in {{17}} countries about twenty years ago, the profession came into being in China only recently."
+            },
+            {
+              "number": 18,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 18, "maxWords": 1, "distractors": ["search", "searched", "searches"] },
+              "answer": { "accepted": ["searching"] },
+              "explanation": "对应原文 skills like tracking, searching and even using search dogs；与 tracking 并列，用动名词 searching。",
+              "knowledgeTags": ["细节定位", "动名词", "并列结构"],
+              "difficulty": 1,
+              "contextSnippet": "Duty: The job is to find lost pets using skills like tracking, {{18}} and even using search dogs."
+            },
+            {
+              "number": 19,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 19, "maxWords": 1, "distractors": ["patient", "patiently", "patients"] },
+              "answer": { "accepted": ["patience"] },
+              "explanation": "对应原文 This shows that to be a pet detective, one also needs patience；have 后接名词 patience。",
+              "knowledgeTags": ["细节定位", "原词复现"],
+              "difficulty": 1,
+              "contextSnippet": "A Real Case: One search lasted six days, showing that pet detectives should have {{19}}."
+            },
+            {
+              "number": 20,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 20, "maxWords": 1, "distractors": ["supporting", "supported", "supporter"] },
+              "answer": { "accepted": ["support"] },
+              "explanation": "对应原文 For pet owners, these detectives give them emotional support。",
+              "knowledgeTags": ["细节定位", "原词复现"],
+              "difficulty": 1,
+              "contextSnippet": "Support: From pet detectives, the owners can get emotional {{20}}."
+            },
+            {
+              "number": 21,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 21, "maxWords": 1, "distractors": ["familiar", "families", "friends"] },
+              "answer": { "accepted": ["family"] },
+              "explanation": "对应原文 more and more people regard their pets as family。",
+              "knowledgeTags": ["细节定位", "原词复现"],
+              "difficulty": 1,
+              "contextSnippet": "Trend: Pets are now regarded as {{21}}."
+            }
+          ]
+        },
+        {
+          "order": 2,
+          "kind": "reading_fill",
+          "stimulus": {
+            "kind": "passage",
+            "title": "Passage 2  Exercise Heals the Brain",
+            "body": "For many years, scientists thought bad childhood experiences could harm the brain for life. But a new study from Germany shows that exercise can help the brain recover. The researchers studied 75 adults who had difficult childhoods. Some had been hurt or not well cared for when they were young. The researchers used brain scans (脑部扫描) to see how different parts of the brain worked together. They found that in people who exercised often, brain areas for feelings and stress were closely connected. Exercise, they said, helped the brain work better.\n\nThe team also found that there was a best amount of exercise: about 150 to 390 minutes a week. Doing more exercise did not always bring better results.\n\nWhy can exercise help? This is because exercise can build new links between brain cells and lower stress in the body. For people with difficult childhoods, exercise is like a natural medicine that helps the brain recover. One researcher said, \"A difficult childhood can make life harder, but it does not decide a person's future. We cannot change the past, but we can do something now to build a better future.\""
+          },
+          "frame": "Misconception: Bad {{22}} experiences could harm the brain for life.\n\nParticipants: 75 {{23}} who had difficult childhoods.\n\nFindings: In people who exercised often, brain areas for feelings and {{24}} were closely connected.\n\nA best {{25}} of exercise: about 150 to 390 minutes a week.\n\nConclusion: A difficult childhood does not decide a person's {{26}}, because exercise can heal the brain.",
+          "items": [
+            {
+              "number": 22,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 22, "maxWords": 1, "distractors": ["child", "children", "childish"] },
+              "answer": { "accepted": ["childhood"] },
+              "explanation": "对应原文首句 bad childhood experiences could harm the brain for life。",
+              "knowledgeTags": ["细节定位", "原词复现"],
+              "difficulty": 1,
+              "contextSnippet": "Misconception: Bad {{22}} experiences could harm the brain for life."
+            },
+            {
+              "number": 23,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 23, "maxWords": 1, "distractors": ["adult", "children", "patients"] },
+              "answer": { "accepted": ["adults"] },
+              "explanation": "对应原文 The researchers studied 75 adults who had difficult childhoods。",
+              "knowledgeTags": ["细节定位", "名词复数"],
+              "difficulty": 1,
+              "contextSnippet": "Participants: 75 {{23}} who had difficult childhoods."
+            },
+            {
+              "number": 24,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 24, "maxWords": 1, "distractors": ["stressed", "stressful", "stresses"] },
+              "answer": { "accepted": ["stress"] },
+              "explanation": "对应原文 brain areas for feelings and stress were closely connected。",
+              "knowledgeTags": ["细节定位", "原词复现"],
+              "difficulty": 1,
+              "contextSnippet": "Findings: In people who exercised often, brain areas for feelings and {{24}} were closely connected."
+            },
+            {
+              "number": 25,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 25, "maxWords": 1, "distractors": ["number", "amounts", "total"] },
+              "answer": { "accepted": ["amount"] },
+              "explanation": "对应原文 there was a best amount of exercise: about 150 to 390 minutes a week。",
+              "knowledgeTags": ["细节定位", "原词复现"],
+              "difficulty": 1,
+              "contextSnippet": "A best {{25}} of exercise: about 150 to 390 minutes a week."
+            },
+            {
+              "number": 26,
+              "type": "fill",
+              "score": 2,
+              "content": { "blank": 26, "maxWords": 1, "distractors": ["past", "health", "life"] },
+              "answer": { "accepted": ["future"] },
+              "explanation": "对应原文 A difficult childhood can make life harder, but it does not decide a person's future。",
+              "knowledgeTags": ["细节定位", "原词复现"],
+              "difficulty": 1,
+              "contextSnippet": "Conclusion: A difficult childhood does not decide a person's {{26}}, because exercise can heal the brain."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 4,
+      "code": "reading_qa",
+      "title": "阅读问答",
+      "instructions": "本大题共 10 小题，每小题 2 分，共 20 分。根据短文内容用英文回答问题（答出关键信息即可）；翻译题将指定句子译成汉语。",
+      "itemType": "short_answer",
+      "scorePerItem": 2,
+      "groups": [
+        {
+          "order": 1,
+          "kind": "reading_qa",
+          "stimulus": {
+            "kind": "passage",
+            "title": "Passage 3",
+            "body": "It was the first day of school. I had a new classmate, a little old lady with a warm smile. She said, \"Hi, handsome! I'm Rose. I'm 87 years old.\" Rose was hard-working and kind. She took notes carefully in class and often helped us with our studies. What I was always impressed by was her wisdom and experience.\n\nOnce, Rose gave a speech at the football club. She talked about her own dream and emphasized the importance of having dreams. She told us that no matter how old we are, we should never give up our dreams. Rose taught by example that it's never too late to make your dream come true. She is a special classmate who teaches me a lot."
+          },
+          "items": [
+            {
+              "number": 27,
+              "type": "short_answer",
+              "score": 2,
+              "content": { "question": "On which day did John meet Rose?" },
+              "answer": {
+                "reference": "(He met Rose) on the first day of school.",
+                "keyPoints": ["the first day of school"],
+                "rubric": "答出 on the first day of school（或 the first day of school）得 2 分；仅答 the first day 得 1 分。语法小错不扣分。"
+              },
+              "explanation": "定位原文首句 It was the first day of school. I had a new classmate...",
+              "knowledgeTags": ["细节理解", "which 问句"],
+              "difficulty": 1
+            },
+            {
+              "number": 28,
+              "type": "short_answer",
+              "score": 2,
+              "content": { "question": "How old was Rose when she joined John's class?" },
+              "answer": {
+                "reference": "She was 87 years old.",
+                "keyPoints": ["87 / eighty-seven"],
+                "rubric": "答出 87（years old）即得 2 分。"
+              },
+              "explanation": "定位原文 I'm Rose. I'm 87 years old.",
+              "knowledgeTags": ["细节理解", "how old 问句"],
+              "difficulty": 1
+            },
+            {
+              "number": 29,
+              "type": "short_answer",
+              "score": 2,
+              "content": { "question": "What was John always impressed by?" },
+              "answer": {
+                "reference": "(He was always impressed by) her wisdom and experience.",
+                "keyPoints": ["her wisdom", "experience"],
+                "rubric": "答出 wisdom 和 experience 两项得 2 分；仅答出其中一项得 1 分。"
+              },
+              "explanation": "定位原文 What I was always impressed by was her wisdom and experience.",
+              "knowledgeTags": ["细节理解", "what 问句"],
+              "difficulty": 1
+            },
+            {
+              "number": 30,
+              "type": "short_answer",
+              "score": 2,
+              "content": { "question": "What did Rose emphasize in her speech at the football club?" },
+              "answer": {
+                "reference": "(She emphasized) the importance of having dreams.",
+                "keyPoints": ["the importance of having dreams"],
+                "rubric": "答出 the importance of having dreams（或 never give up our dreams 的核心含义）得 2 分；只答 dreams 得 1 分。"
+              },
+              "explanation": "定位原文 She talked about her own dream and emphasized the importance of having dreams.",
+              "knowledgeTags": ["细节理解", "what 问句"],
+              "difficulty": 1
+            },
+            {
+              "number": 31,
+              "type": "translate_e2c",
+              "score": 2,
+              "content": { "source": "Rose taught by example that it's never too late to make your dream come true." },
+              "answer": {
+                "reference": "罗斯以身作则，（向我们）证明了实现梦想永远不嫌晚。",
+                "keyPoints": ["以身作则 / 用行动证明", "实现梦想永远不嫌晚 / 什么时候都不晚"],
+                "rubric": "两个核心意群完整、表达通顺得 2 分；漏译或误译一处得 1 分；两处及以上不得分。"
+              },
+              "explanation": "teach by example 意为“以身作则”；never too late to do sth 意为“做某事永远不嫌晚”；make one's dream come true 意为“实现梦想”。",
+              "knowledgeTags": ["英译汉", "固定搭配"],
+              "difficulty": 2
+            }
+          ]
+        },
+        {
+          "order": 2,
+          "kind": "reading_qa",
+          "stimulus": {
+            "kind": "passage",
+            "title": "Passage 4",
+            "body": "It was getting dark. The old man sat by the window of his small house, watching the River Esk flow by gently. Memories flooded his mind (回忆涌上心头). He remembered the days when he was young and strong, when he would fish in the river and catch enough to feed his family.\n\nTime went by fast (时间过得很快). His children had grown up and moved out, and his wife had passed away (去世). The old man continued to fish, but now fishing only meant a connection with the past.\n\nAfter sunset, the old man picked up his fishing rod and walked down to the river bank. He cast his line into the water, waiting for a bite. Suddenly, his line moved, and he pulled in the line with great excitement. It was a big fish! In the past, he would have been proud of (自豪) catching such a fish. But now, it was just a reminder (提醒物) of the passing of time. He let out a deep breath and decided to set the fish free.\n\nWhen the old man walked back to his home, he felt lighter and freer. He sat by the window, watching the river flow by, and smiled. He knew that he would always be by the river, and that it would always be with him."
+          },
+          "items": [
+            {
+              "number": 32,
+              "type": "short_answer",
+              "score": 2,
+              "content": { "question": "When young and strong, why did the man need to catch a lot of fish?" },
+              "answer": {
+                "reference": "Because he needed to catch enough fish to feed his family.",
+                "keyPoints": ["to feed his family"],
+                "rubric": "答出 to feed his family（养活家人）得 2 分；意思接近但表达不完整得 1 分。"
+              },
+              "explanation": "定位原文第一段 catch enough to feed his family。",
+              "knowledgeTags": ["细节理解", "why 问句"],
+              "difficulty": 1
+            },
+            {
+              "number": 33,
+              "type": "short_answer",
+              "score": 2,
+              "content": { "question": "What did fishing mean to the old man now?" },
+              "answer": {
+                "reference": "(Now) fishing only meant a connection with the past.",
+                "keyPoints": ["a connection with the past"],
+                "rubric": "答出 a connection with the past 得 2 分；只答 the past 得 1 分。"
+              },
+              "explanation": "定位原文第二段 now fishing only meant a connection with the past。",
+              "knowledgeTags": ["细节理解", "what 问句"],
+              "difficulty": 1
+            },
+            {
+              "number": 34,
+              "type": "short_answer",
+              "score": 2,
+              "content": { "question": "How did the old man feel when he pulled in the line?" },
+              "answer": {
+                "reference": "He felt great excitement. / He was very excited.",
+                "keyPoints": ["excited / great excitement"],
+                "rubric": "答出 excited / with great excitement 等表示“兴奋、激动”的表达得 2 分；仅答 happy 得 1 分。"
+              },
+              "explanation": "定位原文第三段 he pulled in the line with great excitement。",
+              "knowledgeTags": ["细节理解", "how 问句"],
+              "difficulty": 1
+            },
+            {
+              "number": 35,
+              "type": "short_answer",
+              "score": 2,
+              "content": { "question": "What did the old man decide to do with the big fish he caught?" },
+              "answer": {
+                "reference": "He decided to set the fish free.",
+                "keyPoints": ["set the fish free / release it"],
+                "rubric": "答出 set the fish free（或放生同义表达）得 2 分。"
+              },
+              "explanation": "定位原文第三段末句 decided to set the fish free。",
+              "knowledgeTags": ["细节理解", "what 问句"],
+              "difficulty": 1
+            },
+            {
+              "number": 36,
+              "type": "translate_e2c",
+              "score": 2,
+              "content": { "source": "When the old man walked back to his home, he felt lighter and freer." },
+              "answer": {
+                "reference": "当老人走回家时，他感到更轻松、更自在了。",
+                "keyPoints": ["走回家时", "更轻松", "更自在 / 更自由"],
+                "rubric": "三个意群完整、表达通顺得 2 分；漏译或误译一处得 1 分；两处及以上不得分。"
+              },
+              "explanation": "when 引导时间状语从句；lighter and freer 为形容词比较级并列，结合语境译为“更轻松、更自在”。",
+              "knowledgeTags": ["英译汉", "时间状语从句", "形容词比较级"],
+              "difficulty": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 5,
+      "code": "translate_c2e",
+      "title": "汉译英",
+      "instructions": "每题 3 分，共 6 小题，共 18 分。根据中文句意，用括号内提示词的适当形式补全英文句子，每空不超过两个词。",
+      "itemType": "translate_c2e_fill",
+      "scorePerItem": 3,
+      "groups": [
+        {
+          "order": 1,
+          "kind": "standalone",
+          "items": [
+            {
+              "number": 37,
+              "type": "translate_c2e_fill",
+              "score": 3,
+              "content": { "zh": "保持快乐最好的方式是享受简单的生活。", "frame": "The best way to stay happy is to enjoy a {{blank}}.", "hint": "life", "maxWords": 2, "distractors": ["simply life", "life simple", "easy living"] },
+              "answer": { "accepted": ["simple life"] },
+              "explanation": "“简单的生活”译为形容词 + 名词 simple life，与前面的冠词 a 搭配作 enjoy 的宾语。",
+              "knowledgeTags": ["形容词修饰名词", "固定搭配"],
+              "difficulty": 1
+            },
+            {
+              "number": 38,
+              "type": "translate_c2e_fill",
+              "score": 3,
+              "content": { "zh": "当轮到他站起来在全班同学面前发言时，他的心跳得非常快。", "frame": "His heart beat very fast when it was his turn to {{blank}} and speak in front of the class.", "hint": "stand", "maxWords": 2, "distractors": ["stood up", "standing up", "stand out"] },
+              "answer": { "accepted": ["stand up"] },
+              "explanation": "it is one's turn to do sth 后接动词原形，“站起来”为固定短语 stand up。",
+              "knowledgeTags": ["动词短语", "不定式"],
+              "difficulty": 1
+            },
+            {
+              "number": 39,
+              "type": "translate_c2e_fill",
+              "score": 3,
+              "content": { "zh": "一颗善良的心比其他任何东西都有力量。", "frame": "A kind heart can be {{blank}} than anything else.", "hint": "powerful", "maxWords": 2, "distractors": ["most powerful", "powerfuler", "much powerful"] },
+              "answer": { "accepted": ["more powerful"] },
+              "explanation": "空后有比较连词 than，多音节形容词 powerful 的比较级在前面加 more，构成 more powerful。",
+              "knowledgeTags": ["形容词比较级"],
+              "difficulty": 1
+            },
+            {
+              "number": 40,
+              "type": "translate_c2e_fill",
+              "score": 3,
+              "content": { "zh": "我们必须采取措施保护我们的环境，防止其受到进一步的污染。", "frame": "We must {{blank}} to protect our environment from further pollution.", "hint": "measure", "maxWords": 2, "distractors": ["make measures", "take measure", "took measures"] },
+              "answer": { "accepted": ["take measures"] },
+              "explanation": "情态动词 must 后接动词原形；“采取措施”为固定搭配 take measures（measure 常用复数）。",
+              "knowledgeTags": ["动词短语", "情态动词"],
+              "difficulty": 2
+            },
+            {
+              "number": 41,
+              "type": "translate_c2e_fill",
+              "score": 3,
+              "content": { "zh": "在雨雪天气慢速驾驶是很重要的。", "frame": "It's important to {{blank}} on rainy or snowy days.", "hint": "drive", "maxWords": 2, "distractors": ["drive slow", "driving slowly", "slowly driving"] },
+              "answer": { "accepted": ["drive slowly"] },
+              "explanation": "It's important to do sth 后接动词原形 drive；修饰动词用副词 slowly。",
+              "knowledgeTags": ["不定式", "副词修饰动词"],
+              "difficulty": 1
+            },
+            {
+              "number": 42,
+              "type": "translate_c2e_fill",
+              "score": 3,
+              "content": { "zh": "一般来讲，久坐不动而不进行锻炼会对我们的健康造成损害。", "frame": "{{blank}}, sitting too much without exercise does harm to our health.", "hint": "speak", "maxWords": 2, "distractors": ["General speaking", "Generally spoken", "Generally speak"] },
+              "answer": { "accepted": ["Generally speaking"] },
+              "explanation": "“一般来讲”为固定独立成分 Generally speaking，置于句首首字母大写。",
+              "knowledgeTags": ["固定搭配", "独立成分"],
+              "difficulty": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 6,
+      "code": "writing",
+      "title": "书面表达",
+      "instructions": "共 1 题，10 分。词数不少于 40。",
+      "itemType": "writing",
+      "scorePerItem": 10,
+      "groups": [
+        {
+          "order": 1,
+          "kind": "standalone",
+          "items": [
+            {
+              "number": 43,
+              "type": "writing",
+              "score": 10,
+              "content": {
+                "genre": "message",
+                "persona": "李华",
+                "prompt": "假如你是新华学院的学生李华，请用英文给已回英国的交换生 Sarah 发信息，介绍学校最近的变化。无需写标题，注意信件格式；文中不得出现真实姓名与学校名称；词数不少于 40。",
+                "requirements": ["表达对 Sarah 的想念", "介绍学校近期变化", "欢迎她有空返校参观"],
+                "minWords": 40
+              },
+              "answer": {
+                "sample": "Hi Sarah,\n\nHope you're doing well! I really miss the happy days we spent together and often think of you. I'm writing to tell you about some new changes in our school.\n\nWe have built a new library with more books and quiet reading areas. Besides, a new basketball court has been put into use, making our campus more lively and convenient.\n\nI really hope you can come back to visit us when you're free. I'm looking forward to your reply!\n\nYours,\nLi Hua",
+                "rubric": [
+                  { "name": "内容要点", "maxScore": 5, "desc": "三个要点齐全：表达对 Sarah 的想念（1.5 分）；介绍学校近期具体变化（2 分，泛泛而谈扣 1 分）；欢迎她有空返校参观（1.5 分）。" },
+                  { "name": "语言表达", "maxScore": 4, "desc": "语法与用词基本正确、句式通顺得 3—4 分；错误较多但可读得 1—2 分；严重影响理解得 0—1 分。" },
+                  { "name": "格式与字数", "maxScore": 1, "desc": "有称呼与落款（Li Hua）、不少于 40 词且无真实姓名和校名得 1 分。" }
+                ]
+              },
+              "explanation": "应用文信息/书信写作：开头问候并表达想念，主体分条介绍校园具体变化（如图书馆、球场等），结尾发出返校邀请并礼貌落款。",
+              "knowledgeTags": ["应用文写作", "书信格式", "校园变化"],
+              "difficulty": 2
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

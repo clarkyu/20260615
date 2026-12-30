@@ -3,12 +3,19 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { paperSchema, stripAnswers } from '@/lib/schema/paper'
 
-const seedPath = join(__dirname, '..', '..', 'seed', 'paper-2025-hubei-english.json')
-const seed = JSON.parse(readFileSync(seedPath, 'utf-8'))
+const SEED_FILES = [
+  { label: '2025 湖北真题', file: 'paper-2025-hubei-english.json', sampleAnswer: 'biggest' },
+  { label: '2026 湖北真题', file: 'paper-2026-hubei-english.json', sampleAnswer: 'proudly' },
+] as const
 
-describe('paperSchema(种子即第一份验收数据)', () => {
+const seeds = SEED_FILES.map((s) => ({
+  ...s,
+  raw: JSON.parse(readFileSync(join(__dirname, '..', '..', 'seed', s.file), 'utf-8')),
+}))
+
+describe.each(seeds)('paperSchema($label)', ({ raw, sampleAnswer }) => {
   it('种子文件整体通过校验,结构计数为 6 大题 / 8 题组 / 43 小题 / 总分 100', () => {
-    const parsed = paperSchema.safeParse(seed)
+    const parsed = paperSchema.safeParse(raw)
     expect(parsed.success).toBe(true)
     if (!parsed.success) return
     const p = parsed.data
@@ -23,7 +30,7 @@ describe('paperSchema(种子即第一份验收数据)', () => {
   })
 
   it('删改任意关键字段能报出准确错误(以 answer.accepted 为例)', () => {
-    const broken = structuredClone(seed)
+    const broken = structuredClone(raw)
     delete broken.sections[0].groups[0].items[0].answer.accepted
     const parsed = paperSchema.safeParse(broken)
     expect(parsed.success).toBe(false)
@@ -33,7 +40,7 @@ describe('paperSchema(种子即第一份验收数据)', () => {
   })
 
   it('占位符与小题对应:每个含 {{n}} 的 frame,其 n 都能在本组小题题号中找到', () => {
-    const p = paperSchema.parse(seed)
+    const p = paperSchema.parse(raw)
     for (const s of p.sections) {
       for (const g of s.groups) {
         const numbers = new Set(g.items.map((it) => String(it.number)))
@@ -43,23 +50,25 @@ describe('paperSchema(种子即第一份验收数据)', () => {
       }
     }
   })
-})
 
-describe('stripAnswers(硬约束 1:答案永不下发)', () => {
-  it('剥离后任何小题都不含 answer 与 explanation,其余字段保留', () => {
-    const p = paperSchema.parse(seed)
+  it('stripAnswers(硬约束 1):剥离 answer、explanation 与 content.distractors,不改原对象', () => {
+    const p = paperSchema.parse(raw)
     const client = stripAnswers(p)
     const clientItems = client.sections.flatMap((s) => s.groups.flatMap((g) => g.items))
     expect(clientItems).toHaveLength(43)
     for (const it of clientItems) {
       expect('answer' in it).toBe(false)
       expect('explanation' in it).toBe(false)
+      expect('distractors' in (it.content as Record<string, unknown>)).toBe(false)
       expect(it.number).toBeGreaterThan(0)
     }
-    // 序列化整卷后不出现任何参考答案文本(抽查作文范文与第 1 题答案)。
+    // 序列化整卷后不出现第 1 题参考答案文本。
     const json = JSON.stringify(client)
-    expect(json.includes('biggest')).toBe(false)
+    expect(json.includes(sampleAnswer)).toBe(false)
+    expect(json.includes('"distractors"')).toBe(false)
     // 原对象未被修改。
-    expect(p.sections[0]?.groups[0]?.items[0] && 'answer' in p.sections[0].groups[0].items[0]).toBe(true)
+    const first = p.sections[0]?.groups[0]?.items[0]
+    expect(first && 'answer' in first).toBe(true)
+    expect(first?.type === 'fill' && (first.content.distractors?.length ?? 0) === 3).toBe(true)
   })
 })

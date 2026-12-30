@@ -47,12 +47,16 @@ async function loadSecrets(): Promise<Set<string>> {
   }
 }
 
-function findLeaks(body: unknown, secrets: Set<string>, allowKeys: string[] = []): string[] {
+function findLeaks(body: unknown, secrets: Set<string>, opts: { allowKeys?: string[]; allowScaffoldOptions?: boolean } = {}): string[] {
+  const allowKeys = opts.allowKeys ?? []
   const hits: string[] = []
   const walk = (v: unknown, path: string) => {
     if (typeof v === 'string') {
       const lastKey = path.split('.').pop() ?? ''
-      if (!ENUM_FIELDS.includes(lastKey) && secrets.has(v.trim())) hits.push(`答案原文出现在 ${path}:${JSON.stringify(v.slice(0, 40))}`)
+      const inScaffoldOptions = opts.allowScaffoldOptions && /\.scaffold\.options\[\d+\]$/.test(path)
+      if (!inScaffoldOptions && !ENUM_FIELDS.includes(lastKey) && secrets.has(v.trim())) {
+        hits.push(`答案原文出现在 ${path}:${JSON.stringify(v.slice(0, 40))}`)
+      }
       return
     }
     if (Array.isArray(v)) return v.forEach((x, i) => walk(x, `${path}[${i}]`))
@@ -110,12 +114,17 @@ test('学生够得着的接口,一个字的参考答案都不漏', async () => {
    * 扫一条接口。`expectShape` 是**防空转**的:响应必须真的带着题目内容,
    * 否则「没扫到泄漏」只说明这次根本没拿到东西。
    */
-  const noLeak = async (label: string, path: string, expectShape?: (body: Record<string, unknown>) => void) => {
+  const noLeak = async (
+    label: string,
+    path: string,
+    expectShape?: (body: Record<string, unknown>) => void,
+    leakOpts?: { allowScaffoldOptions?: boolean },
+  ) => {
     const res = await student.get(path)
     expect(res.status(), `${label} 应当是 200,不是 ${res.status()} —— 否则这条扫描是空转`).toBe(200)
     const body = (await res.json()) as Record<string, unknown>
     expectShape?.(body)
-    expect(findLeaks(body, secrets), `${label} 漏了`).toEqual([])
+    expect(findLeaks(body, secrets, leakOpts), `${label} 漏了`).toEqual([])
   }
   const hasItems = (key: string) => (body: Record<string, unknown>) =>
     expect((body[key] as unknown[] | undefined)?.length, `${key} 是空的,扫了也白扫`).toBeGreaterThan(0)
@@ -129,8 +138,9 @@ test('学生够得着的接口,一个字的参考答案都不漏', async () => {
   await noLeak('我的信息', '/api/me')
   await noLeak('我的统计', '/api/me/stats')
   // 训练与复习取题:这两条不走 stripAssembledAnswers,是另一份独立的剥离实现,最容易漂。
-  await noLeak('每日训练取题', '/api/training/next?mode=daily&count=10', hasItems('items'))
-  await noLeak('专项训练取题', '/api/training/next?mode=targeted&type=fill&count=10', hasItems('items'))
+  // 一级脚手架的 scaffold.options 是打乱后的 3–4 个选词块(SPEC §6),不算泄漏,但仍严禁 distractors / accepted 等字段。
+  await noLeak('每日训练取题', '/api/training/next?mode=daily&count=10', hasItems('items'), { allowScaffoldOptions: true })
+  await noLeak('专项训练取题', '/api/training/next?mode=targeted&type=fill&count=10', hasItems('items'), { allowScaffoldOptions: true })
   await noLeak('错题复习', '/api/review') // 新账号没有到期错题,due 为空是正常的
 
   expect((await student.post(`/api/attempts/${attemptId}/submit`)).status(), '交卷应当成功').toBe(200)

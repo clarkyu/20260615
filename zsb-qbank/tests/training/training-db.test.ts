@@ -58,8 +58,10 @@ describe.skipIf(!url)('训练模式(真库)', () => {
       expect(JSON.stringify(v)).not.toContain('"accepted"')
       expect(v.content).not.toHaveProperty('distractors')
       expect(v.scaffold).not.toBeNull()
-      expect(v.scaffold!.level).toBe(2) // 没有干扰项 → 一级退化为二级(首字母)
-      expect(v.scaffold!.mask).toMatch(/^([A-Za-z] |_$)/)
+      // 种子卷填空题均已内置 3 个干扰项 → 初始直接给一级选词块(4 选 1);若某题无干扰项则退化为二级首字母掩码
+      expect([1, 2]).toContain(v.scaffold!.level)
+      if (v.scaffold!.level === 1) expect(v.scaffold!.options).toHaveLength(4)
+      else expect(v.scaffold!.mask).toMatch(/^([A-Za-z] |_$)/)
       expect(v.contextSnippet).toBeTruthy()
     }
     const tagged = await pickTrainingItems(db, userId, { mode: 'targeted', tags: ['不存在的标签'], count: 5 })
@@ -115,7 +117,7 @@ describe.skipIf(!url)('训练模式(真库)', () => {
     if (!last || 'error' in last) throw new Error('unexpected')
     // 1→2→3(连对两次到三级)→三级第一次对→三级第二次对:关闭
     expect(last.scaffold).toMatchObject({ level: 3, off: true })
-    const again = await pickTrainingItems(db, userId, { mode: 'targeted', type: 'fill', count: 30 })
+    const again = await pickTrainingItems(db, userId, { mode: 'targeted', type: 'fill', tags: ['一般过去时'], count: 30 })
     expect(again.find((v) => v.itemId === it2.id)?.scaffold).toEqual({ level: 3, off: true })
   })
 
