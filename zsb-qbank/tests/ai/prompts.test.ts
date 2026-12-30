@@ -13,7 +13,7 @@ for (const s of seed.sections) for (const g of s.groups) for (const it of g.item
 const item = (n: number): Item => byNumber.get(n)!
 
 describe('系统提示词文件', () => {
-  it.each(['grade-short-answer', 'grade-translate-e2c', 'grade-writing', 'grade-c2e-fallback', 'explain-item'] as const)('%s 存在且要求只返回 JSON', (name) => {
+  it.each(['grade-short-answer', 'grade-translate-e2c', 'grade-writing', 'grade-c2e-fallback', 'grade-oral-read', 'grade-speech', 'explain-item'] as const)('%s 存在且要求只返回 JSON', (name) => {
     const text = loadPrompt(name)
     expect(text.length).toBeGreaterThan(100)
     expect(text).toContain('JSON')
@@ -71,10 +71,20 @@ describe('buildExplainUser / studentAnswerText', () => {
     const u = buildExplainUser(item(1), { stimulus: '原文' })
     for (const label of ['题型:fill', '题号:1', '题目内容(JSON)', '参考答案(JSON)', '材料原文']) expect(u).toContain(label)
   })
-  it('三种作答结构转文本', () => {
+  it('四种作答结构转文本', () => {
     expect(studentAnswerText({ type: 'text', value: 'abc' })).toBe('abc')
     expect(studentAnswerText({ type: 'choice', keys: ['A', 'C'] })).toBe('A,C')
     expect(studentAnswerText({ type: 'sequence', chunkIndexes: [2, 0] })).toBe('2,0')
+    expect(
+      studentAnswerText({
+        type: 'media',
+        mediaId: '00000000-0000-0000-0000-000000000001',
+        mediaKind: 'audio',
+        mimeType: 'audio/webm',
+        durationSec: 25,
+        sizeBytes: 2048,
+      }),
+    ).toBe('音频 · 00:25')
     expect(studentAnswerText(null)).toBe('')
   })
 })

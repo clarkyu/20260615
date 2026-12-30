@@ -72,3 +72,32 @@ describe.each(seeds)('paperSchema($label)', ({ raw, sampleAnswer }) => {
     expect(first?.type === 'fill' && (first.content.distractors?.length ?? 0) === 3).toBe(true)
   })
 })
+
+describe('paperSchema(2026 口语与演讲综合示范卷)', () => {
+  const oralRaw = JSON.parse(readFileSync(join(__dirname, '..', '..', 'seed', 'paper-2026-oral-speech-demo.json'), 'utf-8'))
+
+  it('通过 schema 校验:3 大题 / 5 小题 / 总分 100(含 single_choice / oral_read / speech)', () => {
+    const parsed = paperSchema.safeParse(oralRaw)
+    expect(parsed.success).toBe(true)
+    if (!parsed.success) return
+    const p = parsed.data
+    expect(p.id).toBe('english-oral-speech-unit-1')
+    expect(p.sections).toHaveLength(3)
+    const items = p.sections.flatMap((s) => s.groups.flatMap((g) => g.items))
+    expect(items).toHaveLength(5)
+    expect(items.reduce((sum, it) => sum + it.score, 0)).toBe(100)
+    expect(items.map((it) => it.type)).toEqual(['single_choice', 'single_choice', 'oral_read', 'oral_read', 'speech'])
+  })
+
+  it('stripAnswers(硬约束 1):背诵题 reference 与演讲题 sample 绝不下发给学生端', () => {
+    const p = paperSchema.parse(oralRaw)
+    const client = stripAnswers(p)
+    const json = JSON.stringify(client)
+    // 第 4 题为背诵题(mode=recite),原文只在 answer.reference 里,剥离后客户端绝不可见
+    expect(json).not.toContain('never give up our dreams')
+    // 第 5 题演讲范文只在 answer.sample 里,剥离后客户端绝不可见
+    expect(json).not.toContain('reading English aloud for fifteen minutes')
+    // 第 3 题朗读题(mode=read_aloud)的 content.passage 仍保留供学生看文朗读
+    expect(json).toContain('choose slow travel')
+  })
+})

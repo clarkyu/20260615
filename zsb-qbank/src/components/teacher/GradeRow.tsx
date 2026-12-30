@@ -2,8 +2,9 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { formatDuration } from '@/lib/grading/oral'
 
-// 批改队列一行:学生答案、AI 分与理由、参考答案 / 要点、改分或确认。
+// 批改队列一行:学生答案(含口语录音 / 演讲视频回放与 AI 转写)、AI 分与理由、改分或确认。
 // PUT /api/teacher/responses/:id/grade;保存后本行变为「教师终评」。
 
 export interface GradeRowData {
@@ -13,12 +14,23 @@ export interface GradeRowData {
   attemptId: string
   submittedAt: string | null
   answerText: string
+  media?: { id: string; kind: 'audio' | 'video'; durationSec: number } | null
   fullScore: number
   score: number | null
   gradeSource: string | null
   needsReview: boolean
   feedback: string | null
-  ai: { score?: number; confidence?: number; keyPointsHit?: string[]; issues?: string[]; error?: string } | null
+  ai: {
+    score?: number
+    confidence?: number
+    keyPointsHit?: string[]
+    issues?: string[]
+    error?: string
+    transcript?: string
+    wordAccuracy?: number
+    wpm?: number
+    durationSec?: number
+  } | null
   teacher: { score: number; at: string; confirmed: boolean } | null
 }
 
@@ -52,6 +64,9 @@ export function GradeRow({ row }: { row: GradeRowData }) {
   }
 
   const conf = typeof row.ai?.confidence === 'number' ? Math.round(row.ai.confidence * 100) : null
+  const accPct = typeof row.ai?.wordAccuracy === 'number' ? Math.round(row.ai.wordAccuracy * 100) : null
+  const wpm = typeof row.ai?.wpm === 'number' && row.ai.wpm > 0 ? row.ai.wpm : null
+  const mediaDur = row.media ? formatDuration(row.ai?.durationSec ?? row.media.durationSec) : null
   return (
     <div className={`rounded-2xl border p-4 ${saved ? 'border-emerald-300 bg-emerald-50/40 dark:border-emerald-800 dark:bg-emerald-950/30' : 'border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900'}`}>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -64,7 +79,30 @@ export function GradeRow({ row }: { row: GradeRowData }) {
           {saved ? <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">教师终评 {saved.score} 分</span> : null}
         </span>
       </div>
-      <p className="mt-2 whitespace-pre-wrap rounded-xl bg-neutral-50 p-3 text-sm dark:bg-neutral-800">{row.answerText || <span className="text-neutral-400">（空）</span>}</p>
+      {row.media ? (
+        <div className="mt-2 rounded-xl bg-neutral-50 p-3 text-sm dark:bg-neutral-800">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+            <span>
+              {row.media.kind === 'video' ? '学生演讲视频' : '学生口语录音'} · 时长 {mediaDur}
+            </span>
+            {accPct !== null ? <span className="rounded-full bg-blue-100 px-2 py-0.5 text-blue-800 dark:bg-blue-950 dark:text-blue-200">词匹配率 {accPct}%</span> : null}
+            {wpm !== null ? <span className="rounded-full bg-neutral-200 px-2 py-0.5 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200">语速 {wpm} 词 / 分</span> : null}
+          </div>
+          {row.media.kind === 'video' ? (
+            <video controls playsInline preload="metadata" src={`/api/media/${row.media.id}`} className="mt-2 aspect-video max-h-72 w-full rounded-lg bg-black object-contain" />
+          ) : (
+            <audio controls preload="metadata" src={`/api/media/${row.media.id}`} className="mt-2 w-full" />
+          )}
+          {row.ai?.transcript ? (
+            <p className="mt-2 whitespace-pre-wrap rounded-lg bg-white p-2.5 text-sm text-neutral-700 dark:bg-neutral-900 dark:text-neutral-200">
+              <span className="font-medium text-neutral-500 dark:text-neutral-400">AI 转写：</span>
+              {row.ai.transcript}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <p className="mt-2 whitespace-pre-wrap rounded-xl bg-neutral-50 p-3 text-sm dark:bg-neutral-800">{row.answerText || <span className="text-neutral-400">（空）</span>}</p>
+      )}
       <div className="mt-2 grid gap-2 text-sm md:grid-cols-2">
         <div>
           <p className="text-neutral-500">

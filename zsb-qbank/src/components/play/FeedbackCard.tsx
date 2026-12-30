@@ -10,6 +10,7 @@ export function FeedbackCard({
   accepted,
   explanation,
   feedback,
+  transcript,
   commonMistakes,
 }: {
   verdict: string
@@ -18,6 +19,7 @@ export function FeedbackCard({
   accepted: string[]
   explanation: string | null
   feedback?: string | null
+  transcript?: string | null
   commonMistakes?: string[]
 }) {
   const aiGraded = verdict === 'graded'
@@ -59,6 +61,7 @@ export function FeedbackCard({
           </span>
         )}
       </p>
+      {transcript ? <p className="mt-1 whitespace-pre-wrap text-neutral-700 dark:text-neutral-200">识别转写：{transcript}</p> : null}
       {feedback ? <p className="mt-1">评语：{feedback}</p> : null}
       {accepted.length > 0 ? (
         <p className="mt-1">

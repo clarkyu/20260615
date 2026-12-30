@@ -11,6 +11,8 @@ export const ITEM_TYPE_LABEL: Record<string, string> = {
   single_choice: '单选',
   multi_choice: '多选',
   true_false: '判断',
+  oral_read: '口语朗读',
+  speech: '口语演讲',
 }
 
 export const MODE_LABEL: Record<string, string> = { practice: '练习', training: '训练', exam: '考试' }
@@ -48,6 +50,10 @@ export function itemPreview(type: string, content: unknown, contextSnippet?: str
       return clip(str(c.zh) || str(c.source) || str(c.frame))
     case 'writing':
       return clip(str(c.title) || str(c.prompt) || str(c.topic))
+    case 'oral_read':
+      return clip(str(c.prompt) || str(c.passage))
+    case 'speech':
+      return clip(str(c.topic) || str(c.prompt))
     case 'single_choice':
     case 'multi_choice':
     case 'true_false':

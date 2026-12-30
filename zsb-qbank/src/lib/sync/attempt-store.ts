@@ -42,6 +42,8 @@ export interface GradedFeedback {
   explanation: string | null
   /** AI 判分的中文评语(主观题) */
   feedback?: string | null
+  /** 口语题语音转写文本 */
+  transcript?: string | null
   /** 常见错答(§5.4,客观题答错时) */
   commonMistakes?: string[]
 }

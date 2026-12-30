@@ -7,6 +7,7 @@ export interface AiConfig {
   apiKey: string
   gradingModel: string
   authoringModel: string
+  perceptionModel?: string
   timeoutMs: number
 }
 
@@ -25,6 +26,23 @@ export interface AiChatResult {
 }
 
 export type AiCaller = (req: AiChatRequest) => Promise<AiChatResult>
+
+export interface TranscribeRequest {
+  model: string
+  bytes: Uint8Array
+  mimeType: string
+  filename: string
+  prompt?: string
+}
+
+export interface TranscribeResult {
+  text: string
+  model: string
+  durationSec?: number
+  latencyMs: number
+}
+
+export type AudioTranscriber = (req: TranscribeRequest) => Promise<TranscribeResult>
 
 export type AiErrorKind = 'not_configured' | 'http' | 'timeout' | 'network' | 'bad_response'
 
@@ -51,6 +69,7 @@ export function getAiConfig(env: Record<string, string | undefined> = process.en
     apiKey,
     gradingModel,
     authoringModel: env.AI_MODEL_AUTHORING?.trim() || gradingModel,
+    perceptionModel: env.AI_MODEL_PERCEPTION?.trim() || undefined,
     timeoutMs,
   }
 }
@@ -126,6 +145,55 @@ export function createAiCaller(cfg: AiConfig, fetchImpl: typeof fetch = fetch): 
   }
 }
 
+/** OpenAI 兼容语音转写器(POST /audio/transcriptions,兼容 Whisper / Groq / SenseVoice / OneAPI)。 */
+export function createAudioTranscriber(cfg: AiConfig, fetchImpl: typeof fetch = fetch): AudioTranscriber {
+  return async (req) => {
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), Math.max(cfg.timeoutMs, 60_000))
+    const started = Date.now()
+    const form = new FormData()
+    const copy = new Uint8Array(req.bytes.byteLength)
+    copy.set(req.bytes)
+    form.append('file', new Blob([copy], { type: req.mimeType }), req.filename)
+    form.append('model', req.model)
+    form.append('response_format', 'verbose_json')
+    if (req.prompt) form.append('prompt', req.prompt.slice(0, 400))
+    let res: Response
+    try {
+      res = await fetchImpl(`${cfg.baseUrl}/audio/transcriptions`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${cfg.apiKey}` },
+        body: form,
+        signal: ctrl.signal,
+      })
+    } catch (e) {
+      clearTimeout(timer)
+      if (e instanceof Error && e.name === 'AbortError') throw new AiError('语音转写超时', 'timeout')
+      throw new AiError(`语音转写网络失败:${e instanceof Error ? e.message : String(e)}`, 'network')
+    }
+    clearTimeout(timer)
+    if (!res.ok) throw new AiError(`语音转写返回 HTTP ${res.status}`, 'http', res.status)
+    const ct = res.headers.get('content-type') ?? ''
+    if (ct.includes('application/json')) {
+      let body: { text?: string; duration?: number }
+      try {
+        body = (await res.json()) as typeof body
+      } catch {
+        throw new AiError('语音转写返回非 JSON', 'bad_response')
+      }
+      if (typeof body.text !== 'string') throw new AiError('语音转写未返回文本', 'bad_response')
+      return {
+        text: body.text.trim(),
+        model: req.model,
+        durationSec: typeof body.duration === 'number' && Number.isFinite(body.duration) ? body.duration : undefined,
+        latencyMs: Date.now() - started,
+      }
+    }
+    const text = (await res.text()).trim()
+    return { text, model: req.model, latencyMs: Date.now() - started }
+  }
+}
+
 /** 进程级默认调用器:未配置返回 null(调用方据此走「待评」分流,绝不崩溃)。 */
 let _caller: AiCaller | null | undefined
 export function getDefaultAiCaller(): AiCaller | null {
@@ -133,4 +201,12 @@ export function getDefaultAiCaller(): AiCaller | null {
   const cfg = getAiConfig()
   _caller = cfg ? createAiCaller(cfg) : null
   return _caller
+}
+
+let _transcriber: AudioTranscriber | null | undefined
+export function getDefaultAudioTranscriber(): AudioTranscriber | null {
+  if (_transcriber !== undefined) return _transcriber
+  const cfg = getAiConfig()
+  _transcriber = cfg?.perceptionModel ? createAudioTranscriber(cfg) : null
+  return _transcriber
 }

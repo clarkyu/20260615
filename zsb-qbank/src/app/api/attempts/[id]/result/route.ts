@@ -40,6 +40,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
   const savedByItem = new Map<string, SavedGrade>(savedRows.map((r) => [r.itemId, { score: r.score, verdict: (r.gradeDetail as { verdict?: string } | null)?.verdict ?? null }]))
   const answerByItem = new Map(savedRows.map((r) => [r.itemId, r.answer]))
   const feedbackByItem = new Map(savedRows.map((r) => [r.itemId, r.feedback]))
+  const transcriptByItem = new Map(savedRows.map((r) => [r.itemId, (r.gradeDetail as { ai?: { transcript?: string } } | null)?.ai?.transcript ?? null]))
 
   // 考试未发布(§9.4):主观题只显示待评、不计总分,AI 评语一律不下发(评语会点出漏答要点)。
   // 任务的 settings.showExplanation=false 时,即使发布也不带解析(参考答案仍给,§8)。
@@ -63,8 +64,16 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
     for (const s of paper.sections) {
       for (const g of s.groups) {
         for (const it of g.items) {
-          const a = it.answer as { accepted?: string[]; correct?: string[] } | null
-          const accepted = Array.isArray(a?.accepted) ? a.accepted : Array.isArray(a?.correct) ? a.correct : []
+          const a = it.answer as { accepted?: string[]; correct?: string[]; reference?: string; sample?: string } | null
+          const accepted = Array.isArray(a?.accepted)
+            ? a.accepted
+            : Array.isArray(a?.correct)
+              ? a.correct
+              : typeof a?.reference === 'string'
+                ? [a.reference]
+                : typeof a?.sample === 'string'
+                  ? [a.sample]
+                  : []
           detailByItem.set(it.id, { accepted, explanation: showExplanation ? it.explanation : null })
         }
       }
@@ -93,6 +102,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
         ...r,
         answer: answerByItem.get(r.itemId) ?? null,
         feedback: reveal ? (feedbackByItem.get(r.itemId) ?? null) : null,
+        transcript: reveal ? (transcriptByItem.get(r.itemId) ?? null) : null,
         ...(reveal ? (detailByItem.get(r.itemId) ?? { accepted: [], explanation: null }) : {}),
       })),
     })),

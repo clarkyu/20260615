@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "id": "english-oral-speech-unit-1",
+  "title": "大学英语口语与演讲综合训练（Unit 1）",
+  "year": 2026,
+  "region": "通用",
+  "source": "校本口语与演讲示范题包（选择题 + 朗读 + 背诵 + 主题演讲）",
+  "totalScore": 100,
+  "durationMinutes": 45,
+  "status": "published",
+  "answerKeyNote": "本卷演示统一题型引擎：涵盖客观单选（语音重音热身）、口语朗读、闭卷背诵（原文不提前下发）与视频主题演讲。配置 AI_MODEL_PERCEPTION 后可自动转写与评分，未配置时自动分流至教师批改队列听/看原声给分。",
+  "sections": [
+    {
+      "order": 1,
+      "code": "phonetics_choice",
+      "title": "一、语音与重音辨析",
+      "instructions": "每题 10 分，共 2 题，满分 20 分。选择最符合发音或表达习惯的一项。",
+      "itemType": "single_choice",
+      "scorePerItem": 10,
+      "groups": [
+        {
+          "order": 1,
+          "kind": "standalone",
+          "items": [
+            {
+              "number": 1,
+              "type": "single_choice",
+              "score": 10,
+              "content": {
+                "stem": "Which word has its primary stress on the SECOND syllable?",
+                "options": [
+                  { "key": "A", "text": "comfortable" },
+                  { "key": "B", "text": "develop" },
+                  { "key": "C", "text": "photograph" },
+                  { "key": "D", "text": "interesting" }
+                ]
+              },
+              "answer": { "correct": ["B"] },
+              "explanation": "develop 重音在第二音节 /dɪˈveləp/；comfortable、photograph、interesting 重音均在第一音节。",
+              "knowledgeTags": ["词重音", "语音基础"],
+              "difficulty": 1
+            },
+            {
+              "number": 2,
+              "type": "single_choice",
+              "score": 10,
+              "content": {
+                "stem": "Which opening sentence is most natural for a short campus speech?",
+                "options": [
+                  { "key": "A", "text": "Today I must tell you my homework now." },
+                  { "key": "B", "text": "Good morning, everyone. Today I'd like to share a small habit that changed my college life." },
+                  { "key": "C", "text": "Listen to me because my speech is very important." },
+                  { "key": "D", "text": "Here is title of my talking." }
+                ]
+              },
+              "answer": { "correct": ["B"] },
+              "explanation": "B 选项问候自然、开篇点题且语气礼貌，符合英语公开演讲的常规结构。",
+              "knowledgeTags": ["演讲开场白", "语用得体性"],
+              "difficulty": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 2,
+      "code": "oral_read",
+      "title": "二、口语朗读与背诵",
+      "instructions": "每题 20 分，共 2 题，满分 40 分。请在安静环境下清晰录音，注意连读、意群停顿与语调自然。",
+      "itemType": "oral_read",
+      "scorePerItem": 20,
+      "groups": [
+        {
+          "order": 1,
+          "kind": "standalone",
+          "items": [
+            {
+              "number": 3,
+              "type": "oral_read",
+              "score": 20,
+              "content": {
+                "prompt": "请大声朗读下面这段关于「慢旅行」的英文短文，注意重音、断句与自然语速（建议 15–45 秒）。",
+                "passage": "Instead of rushing from one famous landmark to another, more young travelers today choose slow travel. They stay longer in one city, walk along quiet historical streets, and talk with local people. For them, travel is no longer a race, but a chance to truly feel the charm of everyday life.",
+                "mode": "read_aloud",
+                "mediaKind": "audio",
+                "minDurationSec": 12,
+                "maxDurationSec": 90
+              },
+              "answer": {
+                "reference": "Instead of rushing from one famous landmark to another, more young travelers today choose slow travel. They stay longer in one city, walk along quiet historical streets, and talk with local people. For them, travel is no longer a race, but a chance to truly feel the charm of everyday life.",
+                "keyPoints": ["rushing from one famous landmark", "choose slow travel", "quiet historical streets", "charm of everyday life"],
+                "rubric": [
+                  { "name": "完整准确", "maxScore": 8, "desc": "无漏读、错读或擅自改词得 7–8 分；个别漏词/误读得 4–6 分；漏读严重得 0–3 分。" },
+                  { "name": "语音语调", "maxScore": 7, "desc": "发音清晰、重音准确、升降调自然得 6–7 分；基本可懂得 3–5 分；发音模糊难以辨认得 0–2 分。" },
+                  { "name": "流利与时长", "maxScore": 5, "desc": "停顿合理、语速平稳且达到建议时长得 4–5 分；频繁卡顿或时长明显过短得 0–3 分。" }
+                ]
+              },
+              "explanation": "朗读重点：注意 Instead of 连读、landmark / historical 重音位置，以及 no longer a race, but a chance 的对比重读。",
+              "knowledgeTags": ["英文朗读", "意群停顿", "语调重读"],
+              "difficulty": 2
+            },
+            {
+              "number": 4,
+              "type": "oral_read",
+              "score": 20,
+              "content": {
+                "prompt": "背诵任务：请脱稿背诵本周精读金句「关于梦想与行动」（不少于 2 句英文，建议 10–40 秒）。",
+                "mode": "recite",
+                "mediaKind": "audio",
+                "minDurationSec": 8,
+                "maxDurationSec": 60
+              },
+              "answer": {
+                "reference": "No matter how old we are, we should never give up our dreams. It is never too late to start taking small steps and make our dreams come true.",
+                "keyPoints": ["No matter how old we are", "never give up our dreams", "never too late", "make our dreams come true"],
+                "rubric": [
+                  { "name": "背诵完整度", "maxScore": 10, "desc": "两句核心表达完整准确得 9–10 分；遗漏少量虚词得 6–8 分；缺句或卡壳严重得 0–5 分。" },
+                  { "name": "发音与流利度", "maxScore": 6, "desc": "发音清楚、衔接连贯得 5–6 分；停顿较多但可理解得 3–4 分；难以听清得 0–2 分。" },
+                  { "name": "时长与状态", "maxScore": 4, "desc": "自然流畅完成背诵且时长合理得 3–4 分；过短或明显照读中断得 0–2 分。" }
+                ]
+              },
+              "explanation": "背诵原文：No matter how old we are, we should never give up our dreams. It is never too late to start taking small steps and make our dreams come true.",
+              "knowledgeTags": ["英文背诵", "常用句型"],
+              "difficulty": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "order": 3,
+      "code": "speech",
+      "title": "三、英文主题演讲",
+      "instructions": "共 1 题，满分 40 分。请围绕题目完成 30–120 秒的英文短视频演讲（也可使用手机直接录像上传）。",
+      "itemType": "speech",
+      "scorePerItem": 40,
+      "groups": [
+        {
+          "order": 1,
+          "kind": "standalone",
+          "items": [
+            {
+              "number": 5,
+              "type": "speech",
+              "score": 40,
+              "content": {
+                "topic": "A Small Habit That Helps Me Grow",
+                "prompt": "请以 \"A Small Habit That Helps Me Grow\" 为题，录制一段 30–120 秒的英文演讲，分享一个帮助你成长的小习惯。",
+                "requirements": [
+                  "开头礼貌问候并点明你要分享的习惯",
+                  "结合具体日常经历说明这个习惯如何帮助你",
+                  "结尾总结收获或给听众一句简短建议"
+                ],
+                "mediaKind": "video",
+                "prepSeconds": 30,
+                "minDurationSec": 30,
+                "maxDurationSec": 120
+              },
+              "answer": {
+                "sample": "Hello everyone! Today I'd like to talk about a small habit that has really helped me grow: reading English aloud for fifteen minutes every morning. At first, I felt shy about my pronunciation and often forgot new words. However, after keeping this habit for two months, my speaking became much smoother and I felt more confident in class discussions. Small daily actions can truly bring big changes. Thank you for listening!",
+                "keyPoints": ["明确点出习惯", "具体过程或经历", "带来的改变或收获", "礼貌开场与致谢收尾"],
+                "rubric": [
+                  { "name": "内容切题", "maxScore": 14, "desc": "完整涵盖三项要点、例子具体真实得 12–14 分；泛泛而谈缺细节得 7–11 分；偏题得 0–6 分。" },
+                  { "name": "语言表达", "maxScore": 12, "desc": "用词恰当、语法错误少、衔接自然得 10–12 分；有语法小错但不影响理解得 6–9 分；表达困难得 0–5 分。" },
+                  { "name": "语音流利", "maxScore": 8, "desc": "发音清晰、语速与停顿自然得 7–8 分；偶有卡顿得 4–6 分；频繁中断难以听清得 0–3 分。" },
+                  { "name": "结构与时长", "maxScore": 6, "desc": "有开场与结尾致谢且时长达到 30 秒以上得 5–6 分；结构残缺或时长明显不足得 0–4 分。" }
+                ]
+              },
+              "explanation": "三段式微演讲框架：Greeting & Hook（问候+亮主题）→ Story & Impact（具体习惯+前后变化）→ Takeaway & Thanks（金句收尾+致谢）。",
+              "knowledgeTags": ["英文演讲", "三段式结构", "口语表达"],
+              "difficulty": 3
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -8,6 +8,8 @@ import { ReorderItem } from '@/components/items/ReorderItem'
 import { ShortAnswerGroup } from '@/components/items/ShortAnswerGroup'
 import { TranslateC2EItem } from '@/components/items/TranslateC2EItem'
 import { WritingItem } from '@/components/items/WritingItem'
+import { ChoiceItem } from '@/components/items/ChoiceItem'
+import { OralItem } from '@/components/items/OralItem'
 import { AnswerSheet, type SheetSection } from '@/components/play/AnswerSheet'
 import type { PlayGroup, PlayPaper, PlaySection } from '@/lib/play/types'
 import { useAttemptStore, flushNow, pendingCount, setClockOffset, type GradedFeedback } from '@/lib/sync/attempt-store'
@@ -29,6 +31,7 @@ function isAnswered(a: StudentAnswer | undefined): boolean {
   if (!a) return false
   if (a.type === 'text') return a.value.trim() !== ''
   if (a.type === 'sequence') return a.chunkIndexes.length > 0
+  if (a.type === 'media') return Boolean(a.mediaId)
   return a.keys.length > 0
 }
 
@@ -46,6 +49,7 @@ function toFeedbackRow(r: Record<string, unknown>, scoreById: Map<string, number
     // 等待中的行不把接口 message 当解析显示;error 行的 message 才是给学生看的说明。
     explanation: typeof r.explanation === 'string' ? r.explanation : verdict === 'error' && typeof r.message === 'string' ? r.message : null,
     feedback: typeof r.feedback === 'string' ? r.feedback : null,
+    transcript: typeof r.transcript === 'string' ? r.transcript : null,
     commonMistakes: strList(r.commonMistakes),
   }
 }
@@ -108,6 +112,25 @@ function GroupView({ group }: { group: PlayGroup }) {
   // standalone:按小题类型分派。
   const first = group.items[0]
   if (!first) return null
+  if (first.type === 'single_choice' || first.type === 'multi_choice' || first.type === 'true_false') {
+    return (
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 pb-10">
+        {group.items.map((it) => (
+          <ChoiceItem key={it.id} item={it} />
+        ))}
+      </div>
+    )
+  }
+  if (first.type === 'oral_read' || first.type === 'speech') {
+    if (group.items.length === 1) return <OralItem item={first} />
+    return (
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-10">
+        {group.items.map((it) => (
+          <OralItem key={it.id} item={it} />
+        ))}
+      </div>
+    )
+  }
   if (first.type === 'reorder' || first.type === 'translate_c2e_fill') {
     return (
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 pb-10">

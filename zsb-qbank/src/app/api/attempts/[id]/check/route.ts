@@ -88,13 +88,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const item = parsedItem.data
     const saved = savedByItem.get(row.id)
     const answer: StudentAnswer | null = saved ? (studentAnswerSchema.safeParse(saved.answer).data ?? null) : null
-    const reference = 'reference' in item.answer ? [item.answer.reference] : []
+    const reference = 'reference' in item.answer ? [item.answer.reference] : 'sample' in item.answer ? [item.answer.sample] : []
     const acceptedAll = 'accepted' in item.answer ? item.answer.accepted : 'correct' in item.answer ? item.answer.correct : reference
 
     // 教师终评(§5.3)不被再次「对答案」覆盖:直接回显终评结果。
     if (saved?.gradeSource === 'teacher') {
-      const detail = (saved.gradeDetail as { verdict?: string } | null) ?? null
-      results.push({ itemId: row.id, verdict: detail?.verdict ?? 'graded', score: saved.score ?? 0, fullScore: item.score, feedback: saved.feedback ?? null, accepted: acceptedAll, explanation: item.explanation ?? null, teacherFinal: true })
+      const detail = (saved.gradeDetail as { verdict?: string; ai?: { transcript?: string } } | null) ?? null
+      results.push({ itemId: row.id, verdict: detail?.verdict ?? 'graded', score: saved.score ?? 0, fullScore: item.score, feedback: saved.feedback ?? null, transcript: detail?.ai?.transcript ?? null, accepted: acceptedAll, explanation: item.explanation ?? null, teacherFinal: true })
       continue
     }
 
@@ -111,13 +111,14 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       }
       // 空答案(0 分)或缓存命中:直接读回落库结果。
       const fresh = await db.query.responses.findFirst({ where: eq(responses.id, saved.id) })
-      const detail = (fresh?.gradeDetail as { verdict?: string } | null) ?? null
+      const detail = (fresh?.gradeDetail as { verdict?: string; ai?: { transcript?: string } } | null) ?? null
       results.push({
         itemId: row.id,
         verdict: detail?.verdict ?? (out.empty ? 'empty' : 'graded'),
         score: fresh?.score ?? 0,
         fullScore: item.score,
         feedback: fresh?.feedback ?? null,
+        transcript: detail?.ai?.transcript ?? null,
         accepted: reference,
         explanation: item.explanation ?? null,
       })

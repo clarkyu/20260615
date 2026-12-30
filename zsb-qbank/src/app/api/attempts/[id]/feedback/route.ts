@@ -38,11 +38,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   const results = itemRows.map((row) => {
     const saved = savedByItem.get(row.id)
-    const detail = (saved?.gradeDetail as { verdict?: string } | null) ?? null
+    const detail = (saved?.gradeDetail as { verdict?: string; ai?: { transcript?: string } } | null) ?? null
     const verdict = detail?.verdict ?? (saved ? 'pending' : 'empty')
     const done = verdict !== 'pending'
-    const a = row.answer as { accepted?: string[]; reference?: string; correct?: string[] } | null
-    const accepted = a?.reference ? [a.reference] : Array.isArray(a?.accepted) ? a.accepted : Array.isArray(a?.correct) ? a.correct : []
+    const a = row.answer as { accepted?: string[]; reference?: string; sample?: string; correct?: string[] } | null
+    const accepted = a?.reference ? [a.reference] : a?.sample ? [a.sample] : Array.isArray(a?.accepted) ? a.accepted : Array.isArray(a?.correct) ? a.correct : []
     return {
       itemId: row.id,
       verdict,
@@ -50,6 +50,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       score: saved?.score ?? null,
       fullScore: row.score,
       feedback: saved?.feedback ?? null,
+      transcript: detail?.ai?.transcript ?? null,
       needsReview: saved?.needsReview ?? false,
       ...(done ? { accepted, explanation: row.explanation ?? null } : {}),
     }

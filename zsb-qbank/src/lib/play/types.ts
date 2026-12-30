@@ -56,3 +56,42 @@ export const writingContent = (c: unknown) => {
   const o = obj(c)
   return { prompt: str(o.prompt), requirements: strArr(o.requirements), minWords: num(o.minWords, 40), genre: str(o.genre) }
 }
+export const choiceContent = (c: unknown) => {
+  const o = obj(c)
+  const raw = Array.isArray(o.options) ? o.options : []
+  const options = raw
+    .map((x) => {
+      const e = obj(x)
+      return { key: str(e.key), text: str(e.text) }
+    })
+    .filter((x) => x.key && x.text)
+  return { stem: str(o.stem), options }
+}
+export const oralReadContent = (c: unknown) => {
+  const o = obj(c)
+  const mode = o.mode === 'recite' || o.mode === 'shadow' ? o.mode : ('read_aloud' as const)
+  const mediaKind = o.mediaKind === 'video' ? ('video' as const) : ('audio' as const)
+  return {
+    prompt: str(o.prompt),
+    passage: typeof o.passage === 'string' ? o.passage : undefined,
+    sentences: strArr(o.sentences),
+    mode,
+    mediaKind,
+    minDurationSec: num(o.minDurationSec, 5),
+    maxDurationSec: num(o.maxDurationSec, 180),
+    demoAudioUrl: typeof o.demoAudioUrl === 'string' ? o.demoAudioUrl : undefined,
+  }
+}
+export const speechContent = (c: unknown) => {
+  const o = obj(c)
+  const mediaKind = o.mediaKind === 'video' ? ('video' as const) : ('audio' as const)
+  return {
+    topic: str(o.topic),
+    prompt: str(o.prompt),
+    requirements: strArr(o.requirements),
+    mediaKind,
+    prepSeconds: num(o.prepSeconds, 0),
+    minDurationSec: num(o.minDurationSec, 15),
+    maxDurationSec: num(o.maxDurationSec, 180),
+  }
+}

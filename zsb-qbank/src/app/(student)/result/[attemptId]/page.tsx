@@ -16,6 +16,7 @@ interface ResultItem {
   score: number | null
   answer: unknown
   feedback: string | null
+  transcript?: string | null
   accepted?: string[]
   explanation?: string | null
 }
@@ -44,6 +45,17 @@ const VERDICT_LABEL: Record<string, string> = {
   graded: 'AI 已评分',
   empty: '没作答',
   error: '题目数据异常',
+}
+
+function mediaOf(a: unknown): { mediaId: string; mediaKind: 'audio' | 'video'; durationSec: number } | null {
+  if (!a || typeof a !== 'object') return null
+  const o = a as { type?: string; mediaId?: string; mediaKind?: string; durationSec?: number }
+  if (o.type !== 'media' || typeof o.mediaId !== 'string') return null
+  return {
+    mediaId: o.mediaId,
+    mediaKind: o.mediaKind === 'video' ? 'video' : 'audio',
+    durationSec: typeof o.durationSec === 'number' ? o.durationSec : 0,
+  }
 }
 
 function answerText(a: unknown): string | null {
@@ -141,27 +153,40 @@ export default function ResultPage() {
           </div>
           {s.items
             .filter((it) => it.itemId === openItem)
-            .map((it) => (
-              <div key={it.itemId} className="mt-2 rounded-xl bg-neutral-50 p-3 text-sm dark:bg-neutral-900">
-                <p className="font-semibold">
-                  第 {it.number} 题：{VERDICT_LABEL[it.verdict] ?? it.verdict}
-                  <span className="ml-1 font-normal text-neutral-500">
-                    {it.score === null ? '待评' : `${it.score} 分`} / {it.fullScore} 分
-                  </span>
-                </p>
-                {answerText(it.answer) ? <p className="mt-1">我的答案：{answerText(it.answer)}</p> : null}
-                {it.accepted && it.accepted.length > 0 ? (
-                  <p className="mt-1">
-                    参考答案：<span className="font-medium">{it.accepted.join(' / ')}</span>
+            .map((it) => {
+              const media = mediaOf(it.answer)
+              return (
+                <div key={it.itemId} className="mt-2 rounded-xl bg-neutral-50 p-3 text-sm dark:bg-neutral-900">
+                  <p className="font-semibold">
+                    第 {it.number} 题：{VERDICT_LABEL[it.verdict] ?? it.verdict}
+                    <span className="ml-1 font-normal text-neutral-500">
+                      {it.score === null ? '待评' : `${it.score} 分`} / {it.fullScore} 分
+                    </span>
                   </p>
-                ) : null}
-                {it.explanation ? <p className="mt-1 text-neutral-600 dark:text-neutral-300">解析：{it.explanation}</p> : null}
-                {it.feedback ? <p className="mt-1 text-neutral-600 dark:text-neutral-300">评语：{it.feedback}</p> : null}
-                {!it.accepted && data.attempt.mode === 'exam' ? (
-                  <p className="mt-1 text-neutral-400">参考答案和解析等老师发布成绩后可见。</p>
-                ) : null}
-              </div>
-            ))}
+                  {media ? (
+                    <div className="mt-2">
+                      {media.mediaKind === 'video' ? (
+                        <video src={`/api/media/${media.mediaId}`} controls playsInline className="aspect-video w-full rounded-lg bg-black object-contain" />
+                      ) : (
+                        <audio src={`/api/media/${media.mediaId}`} controls className="w-full" />
+                      )}
+                    </div>
+                  ) : null}
+                  {answerText(it.answer) ? <p className="mt-1">我的答案：{answerText(it.answer)}</p> : null}
+                  {it.transcript ? <p className="mt-1 whitespace-pre-wrap text-neutral-700 dark:text-neutral-200">识别转写：{it.transcript}</p> : null}
+                  {it.accepted && it.accepted.length > 0 ? (
+                    <p className="mt-1 whitespace-pre-wrap">
+                      参考答案：<span className="font-medium">{it.accepted.join(' / ')}</span>
+                    </p>
+                  ) : null}
+                  {it.explanation ? <p className="mt-1 text-neutral-600 dark:text-neutral-300">解析：{it.explanation}</p> : null}
+                  {it.feedback ? <p className="mt-1 text-neutral-600 dark:text-neutral-300">评语：{it.feedback}</p> : null}
+                  {!it.accepted && data.attempt.mode === 'exam' ? (
+                    <p className="mt-1 text-neutral-400">参考答案和解析等老师发布成绩后可见。</p>
+                  ) : null}
+                </div>
+              )
+            })}
         </div>
       ))}
 

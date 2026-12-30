@@ -15,6 +15,8 @@ export const itemTypeSchema = z.enum([
   'single_choice',
   'multi_choice',
   'true_false',
+  'oral_read',
+  'speech',
 ])
 export type ItemType = z.infer<typeof itemTypeSchema>
 
@@ -107,6 +109,49 @@ export const choiceItemSchema = z.object({
   answer: z.object({ correct: z.array(z.string()).min(1) }),
 })
 
+const oralRubricSchema = z.array(z.object({ name: z.string(), maxScore: z.number().positive(), desc: z.string() })).min(1)
+
+/** 口语朗读 / 背诵 / 跟读(Stage 2):固定文本或逐句朗读;背诵模式下原文放 answer.reference 不提前下发。 */
+export const oralReadItemSchema = z.object({
+  ...itemBase,
+  type: z.literal('oral_read'),
+  content: z.object({
+    prompt: z.string(),
+    passage: z.string().optional(),
+    sentences: z.array(z.string().min(1)).optional(),
+    mode: z.enum(['read_aloud', 'recite', 'shadow']).default('read_aloud'),
+    mediaKind: z.enum(['audio', 'video']).default('audio'),
+    minDurationSec: z.number().int().positive().default(5),
+    maxDurationSec: z.number().int().positive().default(180),
+    demoAudioUrl: z.string().optional(),
+  }),
+  answer: z.object({
+    reference: z.string().min(1),
+    keyPoints: z.array(z.string()).default([]),
+    rubric: oralRubricSchema,
+  }),
+})
+
+/** 口语表达 / 演讲(Stage 2):开放主题 + 要点 + 分维度评分细则;支持音频或录像提交。 */
+export const speechItemSchema = z.object({
+  ...itemBase,
+  type: z.literal('speech'),
+  content: z.object({
+    topic: z.string(),
+    prompt: z.string(),
+    requirements: z.array(z.string()).default([]),
+    mediaKind: z.enum(['audio', 'video']).default('audio'),
+    prepSeconds: z.number().int().nonnegative().default(0),
+    minDurationSec: z.number().int().positive().default(15),
+    maxDurationSec: z.number().int().positive().default(180),
+  }),
+  answer: z.object({
+    sample: z.string(),
+    keyPoints: z.array(z.string()).default([]),
+    rubric: oralRubricSchema,
+  }),
+})
+
 export const itemSchema = z.discriminatedUnion('type', [
   fillItemSchema,
   reorderItemSchema,
@@ -115,6 +160,8 @@ export const itemSchema = z.discriminatedUnion('type', [
   translateC2EFillItemSchema,
   writingItemSchema,
   choiceItemSchema,
+  oralReadItemSchema,
+  speechItemSchema,
 ])
 export type Item = z.infer<typeof itemSchema>
 
@@ -160,10 +207,23 @@ export const paperSchema = z.object({
 export type Paper = z.infer<typeof paperSchema>
 
 // ── 学生作答(responses.answer 列) ────────────────────────────────────────────
+export const mediaAnswerSchema = z.object({
+  type: z.literal('media'),
+  mediaId: z.uuid(),
+  mediaKind: z.enum(['audio', 'video']),
+  mimeType: z.string().min(1).max(100),
+  durationSec: z.number().min(0).max(3600),
+  sizeBytes: z.number().int().min(1).max(100 * 1024 * 1024),
+  /** 可选：预转写或备注文本 */
+  transcript: z.string().max(10_000).optional(),
+})
+export type MediaAnswer = z.infer<typeof mediaAnswerSchema>
+
 export const studentAnswerSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), value: z.string() }),
   z.object({ type: z.literal('sequence'), chunkIndexes: z.array(z.number().int().nonnegative()) }),
   z.object({ type: z.literal('choice'), keys: z.array(z.string()) }),
+  mediaAnswerSchema,
 ])
 export type StudentAnswer = z.infer<typeof studentAnswerSchema>
 
